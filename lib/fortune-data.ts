@@ -32,6 +32,7 @@ const oppSelect = {
   jobDescription: true,
   cvVersionId: true,
   fitVerdict: true,
+  outcomeResult: true,
   company: { select: { name: true, _count: { select: { contacts: true } } } },
   touchpoints: {
     where: { contactId: { not: null } },
@@ -51,6 +52,7 @@ type OppRow = {
   jobDescription: string | null;
   cvVersionId: string | null;
   fitVerdict: string | null;
+  outcomeResult: string | null;
   company: { name: string; _count: { contacts: number } } | null;
   touchpoints: { id: string }[];
   cookieVictories: { fortuneKey: string }[];
@@ -72,6 +74,7 @@ function toFortuneOpp(row: OppRow, stages: StageDef[]): FortuneOpp {
     hasContact:
       (row.company?._count.contacts ?? 0) > 0 || row.touchpoints.length > 0,
     fitVerdict: row.fitVerdict,
+    hasOutcome: row.outcomeResult != null,
     won: row.cookieVictories.map((v) => v.fortuneKey),
   };
 }

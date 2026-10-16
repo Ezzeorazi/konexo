@@ -37,6 +37,8 @@ export type FortuneOpp = {
   hasContact: boolean;
   /** Veredicto de "Evaluar fit" (lib/fit.ts) o null si nunca se evaluó. */
   fitVerdict: string | null;
+  /** Ya se registró el cierre del proceso (lib/outcome.ts). */
+  hasOutcome: boolean;
   /** Claves de galletas ya ganadas en esta oportunidad. */
   won: string[];
 };
@@ -277,10 +279,11 @@ const CATALOG: FortuneDef[] = [
     phases: ["closed"],
     weight: 10,
     credits: 10,
+    when: (o) => !o.hasOutcome,
     phrase: "Toda batalla deja un mapa mejor.",
     mission: () =>
-      "Anotá en una nota qué funcionó y qué no en este proceso. La próxima evaluación sale más afinada.",
-    action: { label: "Anotar lección", href: oppHref("actividad") },
+      "Cerrá el proceso: cómo terminó, hasta dónde llegaste y qué harías distinto. Con eso, tus próximas evaluaciones de fit salen más afinadas.",
+    action: { label: "Cerrar el proceso", href: oppHref("cierre") },
   },
   {
     key: "closed-door",

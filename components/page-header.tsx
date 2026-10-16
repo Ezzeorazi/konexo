@@ -20,7 +20,7 @@ export function PageHeader({
         ) : null}
       </div>
       {children ? (
-        <div className="flex items-center gap-2">{children}</div>
+        <div className="flex flex-wrap items-center gap-2">{children}</div>
       ) : null}
     </div>
   );

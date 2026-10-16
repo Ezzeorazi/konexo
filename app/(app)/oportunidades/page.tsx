@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Kanban } from "@/components/oportunidades/kanban";
 import { OpportunityDialog } from "@/components/oportunidades/opportunity-dialog";
+import { RankDialog } from "@/components/oportunidades/rank-dialog";
 import { getActiveTrack } from "@/lib/active-track";
 import { getVocab } from "@/lib/tracks";
 import { getTrackStages } from "@/lib/stages";
@@ -48,6 +49,7 @@ export default async function OportunidadesPage() {
   return (
     <div>
       <PageHeader title={vocab.oppPlural} description={vocab.boardDescription}>
+        {track === "jobs" ? <RankDialog /> : null}
         <OpportunityDialog
           companies={companies}
           cvVersions={cvVersions}

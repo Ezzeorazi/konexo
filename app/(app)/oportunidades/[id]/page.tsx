@@ -37,6 +37,8 @@ import { CvTailorCard } from "@/components/oportunidades/cv-tailor-card";
 import { FortuneCookie } from "@/components/galletas/fortune-cookie";
 import { FitCard } from "@/components/oportunidades/fit-card";
 import { InterviewPrepCard } from "@/components/oportunidades/interview-prep-card";
+import { OutcomeCard } from "@/components/oportunidades/outcome-card";
+import { isOutcomeReached, isOutcomeResult } from "@/lib/outcome";
 import { isInterviewStage } from "@/lib/interview";
 import { parseStoredFit, profileIsUsable } from "@/lib/fit";
 import { getJobProfile } from "@/lib/job-profile";
@@ -542,6 +544,28 @@ export default async function OportunidadDetailPage({
               />
             </CardContent>
           </Card>
+
+          {isJobs ? (
+            <OutcomeCard
+              opportunityId={opportunity.id}
+              highlight={
+                stages.find((st) => st.key === opportunity.stage)?.type !== "open"
+              }
+              initial={
+                isOutcomeResult(opportunity.outcomeResult) &&
+                isOutcomeReached(opportunity.outcomeReached) &&
+                opportunity.outcomeAt
+                  ? {
+                      result: opportunity.outcomeResult,
+                      reached: opportunity.outcomeReached,
+                      feedback: opportunity.outcomeFeedback,
+                      lesson: opportunity.outcomeLesson,
+                      at: opportunity.outcomeAt.toISOString(),
+                    }
+                  : null
+              }
+            />
+          ) : null}
 
           {isJobs ? (
             <InterviewPrepCard

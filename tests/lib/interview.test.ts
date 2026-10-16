@@ -71,6 +71,7 @@ describe("galletas de entrevista", () => {
     hasCv: true,
     hasContact: true,
     fitVerdict: null,
+    hasOutcome: false,
     won: [],
   };
   it("la primera manda a armar el pack; después de STAR sale el simulacro", () => {

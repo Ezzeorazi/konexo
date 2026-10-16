@@ -25,6 +25,7 @@ function opp(over: Partial<FortuneOpp> = {}): FortuneOpp {
     hasCv: true,
     hasContact: true,
     fitVerdict: null,
+    hasOutcome: false,
     won: [],
     ...over,
   };

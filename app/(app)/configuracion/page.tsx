@@ -29,6 +29,9 @@ import { fortunesEnabled } from "@/lib/fortune-data";
 import { FortunesToggle } from "@/components/galletas/fortunes-toggle";
 import { JobProfileForm } from "@/components/configuracion/job-profile-form";
 import { getJobProfile } from "@/lib/job-profile";
+import { CalibrationTable } from "@/components/configuracion/calibration-table";
+import { computeCalibration } from "@/lib/outcome";
+import { getClosedProcesses } from "@/lib/outcome-data";
 
 export const dynamic = "force-dynamic";
 
@@ -54,9 +57,10 @@ export default async function ConfiguracionPage() {
     }),
     getEnabledTracks(),
   ]);
-  const [galletasOn, jobProfile] = await Promise.all([
+  const [galletasOn, jobProfile, closedProcesses] = await Promise.all([
     fortunesEnabled(),
     getJobProfile(),
+    getClosedProcesses(userId),
   ]);
 
   const stagesByTrack = await Promise.all(
@@ -100,6 +104,15 @@ export default async function ConfiguracionPage() {
           </CardHeader>
           <CardContent>
             <JobProfileForm initial={jobProfile} />
+            <div className="mt-6 border-t pt-4">
+              <p className="mb-2 text-sm font-medium">
+                Lo que aprendió Konexo de tus procesos
+              </p>
+              <CalibrationTable
+                rows={computeCalibration(closedProcesses)}
+                total={closedProcesses.length}
+              />
+            </div>
           </CardContent>
         </Card>
       ) : null}

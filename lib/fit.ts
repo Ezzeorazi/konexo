@@ -148,6 +148,9 @@ export const RawFitSchema = z.object({
   strengths: list,
   gaps: list,
   recommendation: text(500),
+  // Solo en el ranking por lotes: el modelo extrae puesto y empresa del aviso.
+  title: text(200),
+  company: text(200),
 });
 export type RawFit = z.infer<typeof RawFitSchema>;
 
@@ -236,12 +239,16 @@ export function parseStoredFit(json: string | null | undefined): FitReport | nul
 // ---------- Prompt ----------
 
 export function buildFitPrompt(input: {
+  /** "" = no se sabe todavía (ranking por lotes): el modelo lo extrae del aviso. */
   title: string;
   company: string | null;
   location: string | null;
   jobDescription: string;
   profile: JobProfile;
+  /** Historial real de procesos cerrados (lib/outcome.ts), si hay suficientes. */
+  calibration?: string | null;
 }): { system: string; prompt: string } {
+  const extractMeta = !input.title.trim();
   const p = input.profile;
   const line = (label: string, v: string) => `${label}: ${v.trim() || "(sin dato)"}`;
 
@@ -261,7 +268,7 @@ export function buildFitPrompt(input: {
     "",
     "PASO 3 — strengths (hasta 3 fortalezas concretas para ESTE aviso), gaps (hasta 3 brechas a cubrir), recommendation (1-2 frases: postularse, no, o postularse con salvedades).",
     "",
-    'Respondé SOLO con un objeto JSON, sin texto antes ni después, con esta forma exacta: {"gates":{"eligibility":{"verdict":"PASS|FLAG|FAIL|UNVERIFIED","quote":"","note":""},"language":{...},"location":{...}},"scores":{"technical":{"score":0,"note":""},"experience":{...},"culture":{...},"career":{...}},"strengths":[""],"gaps":[""],"recommendation":""}. Las notas, en español y de una línea.',
+    `Respondé SOLO con un objeto JSON, sin texto antes ni después, con esta forma exacta: {"gates":{"eligibility":{"verdict":"PASS|FLAG|FAIL|UNVERIFIED","quote":"","note":""},"language":{...},"location":{...}},"scores":{"technical":{"score":0,"note":""},"experience":{...},"culture":{...},"career":{...}},"strengths":[""],"gaps":[""],"recommendation":""${extractMeta ? ',"title":"","company":""' : ""}}. Las notas, en español y de una línea.${extractMeta ? " En title y company poné el nombre del puesto y de la empresa tal como aparecen en el aviso (company vacío si no figura)." : ""}`,
     INJECTION_GUARD,
   ].join("\n");
 
@@ -283,8 +290,11 @@ export function buildFitPrompt(input: {
     ),
     "",
     "--- AVISO ---",
-    `Puesto: ${input.title}${input.company ? ` en ${input.company}` : ""}${input.location ? ` · ${input.location}` : ""}`,
+    extractMeta
+      ? "Puesto: (extraelo del aviso)"
+      : `Puesto: ${input.title}${input.company ? ` en ${input.company}` : ""}${input.location ? ` · ${input.location}` : ""}`,
     userData(input.jobDescription, 6000),
+    input.calibration ? `\n${input.calibration}` : "",
   ].join("\n");
 
   return { system, prompt };

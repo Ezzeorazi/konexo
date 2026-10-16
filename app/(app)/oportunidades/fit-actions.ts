@@ -7,6 +7,8 @@ import { generateAiText } from "@/lib/ai";
 import { extractJson } from "@/lib/extract-json";
 import { buildFitPrompt, buildFitReport, profileIsUsable, type FitReport } from "@/lib/fit";
 import { getJobProfile } from "@/lib/job-profile";
+import { calibrationPromptBlock } from "@/lib/outcome";
+import { getClosedProcesses } from "@/lib/outcome-data";
 
 export type FitResult =
   | { ok: true; report: FitReport }
@@ -55,6 +57,7 @@ export async function evaluateFit(opportunityId: string): Promise<FitResult> {
     location: opp.location,
     jobDescription: opp.jobDescription,
     profile,
+    calibration: calibrationPromptBlock(await getClosedProcesses(userId)),
   });
   const res = await generateAiText({ surface: "fit", system, prompt });
   if (!res.ok) return res;

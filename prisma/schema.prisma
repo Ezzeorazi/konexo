@@ -89,6 +89,15 @@ model Opportunity {
   interviewPrep      String?
   interviewPrepStage String?
   interviewPrepAt    DateTime?
+  // Cierre del proceso (modo empleo, lib/outcome.ts): resultado
+  // (hired|offer_declined|rejected|interview_only|no_response|withdrawn), hasta
+  // dónde llegó (applied|interview|offer), feedback recibido y lección. Alimenta
+  // la calibración de "Evaluar fit".
+  outcomeResult      String?
+  outcomeReached     String?
+  outcomeFeedback    String?
+  outcomeLesson      String?
+  outcomeAt          DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
