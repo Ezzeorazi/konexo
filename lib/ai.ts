@@ -19,8 +19,10 @@ export type AiSurface =
   | "daily_review"
   | "test_connection";
 
+// Groq dio de baja llama-3.3-70b-versatile el 16/08/2026 (404 model_not_found);
+// su reemplazo recomendado es gpt-oss-120b. Ver console.groq.com/docs/deprecations.
 export const DEFAULT_MODELS: Record<string, string> = {
-  groq: "llama-3.3-70b-versatile",
+  groq: "openai/gpt-oss-120b",
   ollama: "llama3.2",
   anthropic: "claude-sonnet-4-6",
   openai: "gpt-4o-mini",
@@ -268,9 +270,23 @@ async function callOpenAiCompatible(
     }),
   });
   if (!res.ok) {
+    const body = await res.text();
+    // Modelo dado de baja o mal escrito: decir qué hacer, no el JSON crudo.
+    if (res.status === 404 && body.includes("model_not_found")) {
+      const suggestion = DEFAULT_MODELS[config.provider];
+      return {
+        ok: false,
+        error:
+          `${providerName} ya no ofrece el modelo "${config.model}". ` +
+          `Cambialo en Configuración → IA` +
+          (suggestion && suggestion !== config.model
+            ? ` (recomendado: ${suggestion}).`
+            : "."),
+      };
+    }
     return {
       ok: false,
-      error: `${providerName} respondió ${res.status}: ${await res.text()}`,
+      error: `${providerName} respondió ${res.status}: ${body}`,
     };
   }
   const data = (await res.json()) as {
