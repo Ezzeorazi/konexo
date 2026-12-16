@@ -7,7 +7,8 @@ import { track as trackEvent } from "@/lib/analytics";
 import { maybeTrackActivation } from "@/lib/activation";
 import { generateAiText } from "@/lib/ai";
 import { INJECTION_GUARD, userData } from "@/lib/prompt-safety";
-import { parseDateInput, parseDateTimeInput } from "@/lib/dates";
+import { parseDateInput, parseDateTimeInput, toIsoDay } from "@/lib/dates";
+import { getUserTimeZone } from "@/lib/timezone";
 import { normalizeUrl, parseMoney } from "@/lib/utils";
 import { isTrack, DEFAULT_TRACK, getVocab, type Track } from "@/lib/tracks";
 import { getTrackStages } from "@/lib/stages";
@@ -34,12 +35,12 @@ export type OpportunityInput = {
   jobDescription?: string;
   priority: Priority;
   appliedAt?: string; // yyyy-MM-dd
-  nextFollowUpAt?: string; // yyyy-MM-dd
+  nextFollowUpAt?: string; // yyyy-MM-ddTHH:mm (hora de pared en la zona del usuario)
   cvVersionId?: string;
   notes?: string;
 };
 
-function clean(input: OpportunityInput) {
+function clean(input: OpportunityInput, timeZone: string) {
   return {
     title: input.title.trim(),
     companyId: input.companyId || null,
@@ -52,7 +53,7 @@ function clean(input: OpportunityInput) {
     jobDescription: input.jobDescription?.trim() || null,
     priority: input.priority,
     appliedAt: parseDateInput(input.appliedAt),
-    nextFollowUpAt: parseDateTimeInput(input.nextFollowUpAt),
+    nextFollowUpAt: parseDateTimeInput(input.nextFollowUpAt, timeZone),
     cvVersionId: input.cvVersionId || null,
     notes: input.notes?.trim() || null,
   };
@@ -65,8 +66,9 @@ export async function createOpportunity(input: OpportunityInput) {
   }
   const track = isTrack(input.track) ? input.track : DEFAULT_TRACK;
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const opportunity = await prisma.opportunity.create({
-    data: { ...clean(input), track, userId },
+    data: { ...clean(input, timeZone), track, userId },
   });
   await trackEvent(userId, "opportunity_created", { track });
   // Si la oportunidad ya nace con follow-up agendado, dispara "Fijar Radar".
@@ -82,9 +84,10 @@ export async function updateOpportunity(id: string, input: OpportunityInput) {
     return { ok: false as const, error: firstZodError(parsed.error) };
   }
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const { count } = await prisma.opportunity.updateMany({
     where: { id, userId },
-    data: clean(input),
+    data: clean(input, timeZone),
   });
   if (count === 0) {
     return { ok: false as const, error: "No encontré la oportunidad." };
@@ -121,7 +124,8 @@ export type OpportunityField = (typeof OPPORTUNITY_FIELDS)[number];
 
 function cleanOpportunityField(
   field: OpportunityField,
-  value: string
+  value: string,
+  timeZone: string
 ): Record<string, unknown> {
   switch (field) {
     case "title":
@@ -151,7 +155,7 @@ function cleanOpportunityField(
     case "appliedAt":
       return { appliedAt: parseDateInput(value) };
     case "nextFollowUpAt":
-      return { nextFollowUpAt: parseDateTimeInput(value) };
+      return { nextFollowUpAt: parseDateTimeInput(value, timeZone) };
     case "cvVersionId":
       return { cvVersionId: value || null };
     case "notes":
@@ -174,7 +178,8 @@ export async function patchOpportunityField(
   }
 
   const userId = await currentUserId();
-  const data = cleanOpportunityField(field, value);
+  const timeZone = await getUserTimeZone(userId);
+  const data = cleanOpportunityField(field, value, timeZone);
 
   // Reglas al cambiar de etapa desde la edición in-context (espejo de
   // updateOpportunityStage):
@@ -211,7 +216,7 @@ export async function patchOpportunityField(
     return { ok: false as const, error: "No encontré la oportunidad." };
   }
   // Configurar un follow-up desde la edición in-context cuenta como "Fijar Radar".
-  if (field === "nextFollowUpAt" && parseDateTimeInput(value)) {
+  if (field === "nextFollowUpAt" && data.nextFollowUpAt) {
     await completeMission(userId, "setRadar");
   }
   revalidatePath("/oportunidades");
@@ -258,7 +263,8 @@ export async function catchMeUp(opportunityId: string): Promise<
 
   const track = (isTrack(o.track) ? o.track : DEFAULT_TRACK) as Track;
   const vocab = getVocab(track);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const timeZone = await getUserTimeZone(userId);
+  const iso = (d: Date) => toIsoDay(d, timeZone);
   const isOwn = o.kind === "own";
 
   const pending = o.projectTasks.filter((t) => !t.done);

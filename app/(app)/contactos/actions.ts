@@ -6,6 +6,7 @@ import { currentUserId } from "@/lib/auth";
 import { track as trackEvent } from "@/lib/analytics";
 import { maybeTrackActivation } from "@/lib/activation";
 import { parseDateInput, parseDateTimeInput } from "@/lib/dates";
+import { getUserTimeZone } from "@/lib/timezone";
 import { normalizeUrl } from "@/lib/utils";
 import { isTrack, DEFAULT_TRACK } from "@/lib/tracks";
 import { completeMission } from "@/lib/onboarding";
@@ -29,11 +30,11 @@ export type ContactInput = {
   linkedinUrl?: string;
   phone?: string;
   relationshipStrength: RelationshipStrength;
-  nextFollowUpAt?: string; // yyyy-MM-dd
+  nextFollowUpAt?: string; // yyyy-MM-ddTHH:mm (hora de pared en la zona del usuario)
   notes?: string;
 };
 
-function clean(input: ContactInput) {
+function clean(input: ContactInput, timeZone: string) {
   return {
     name: input.name.trim(),
     role: input.role?.trim() || null,
@@ -42,7 +43,7 @@ function clean(input: ContactInput) {
     linkedinUrl: normalizeUrl(input.linkedinUrl),
     phone: input.phone?.trim() || null,
     relationshipStrength: input.relationshipStrength,
-    nextFollowUpAt: parseDateTimeInput(input.nextFollowUpAt),
+    nextFollowUpAt: parseDateTimeInput(input.nextFollowUpAt, timeZone),
     notes: input.notes?.trim() || null,
   };
 }
@@ -54,8 +55,9 @@ export async function createContact(input: ContactInput) {
   }
   const track = isTrack(input.track) ? input.track : DEFAULT_TRACK;
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const contact = await prisma.contact.create({
-    data: { ...clean(input), track, userId },
+    data: { ...clean(input, timeZone), track, userId },
   });
   // Misión "Establecer Contacto": cargar el 1er contacto. Idempotente.
   await completeMission(userId, "establishContact");
@@ -71,9 +73,10 @@ export async function updateContact(id: string, input: ContactInput) {
     return { ok: false as const, error: firstZodError(parsed.error) };
   }
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const { count } = await prisma.contact.updateMany({
     where: { id, userId },
-    data: clean(input),
+    data: clean(input, timeZone),
   });
   if (count === 0) {
     return { ok: false as const, error: "No encontré el contacto." };
@@ -101,7 +104,8 @@ export type ContactField = (typeof CONTACT_FIELDS)[number];
 
 function cleanContactField(
   field: ContactField,
-  value: string
+  value: string,
+  timeZone: string
 ): Record<string, unknown> {
   switch (field) {
     case "name":
@@ -119,7 +123,7 @@ function cleanContactField(
     case "relationshipStrength":
       return { relationshipStrength: value as RelationshipStrength };
     case "nextFollowUpAt":
-      return { nextFollowUpAt: parseDateTimeInput(value) };
+      return { nextFollowUpAt: parseDateTimeInput(value, timeZone) };
     case "notes":
       return { notes: value.trim() || null };
   }
@@ -140,15 +144,17 @@ export async function patchContactField(
   }
 
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
+  const data = cleanContactField(field, value, timeZone);
   const { count } = await prisma.contact.updateMany({
     where: { id, userId },
-    data: cleanContactField(field, value),
+    data,
   });
   if (count === 0) {
     return { ok: false as const, error: "No encontré el contacto." };
   }
   // Configurar un follow-up desde la edición in-context cuenta como "Fijar Radar".
-  if (field === "nextFollowUpAt" && parseDateTimeInput(value)) {
+  if (field === "nextFollowUpAt" && data.nextFollowUpAt) {
     await completeMission(userId, "setRadar");
   }
   revalidatePath("/contactos");

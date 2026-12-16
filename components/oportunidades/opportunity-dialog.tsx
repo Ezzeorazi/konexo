@@ -39,6 +39,7 @@ import {
   type StageDef,
 } from "@/lib/tracks";
 import { toDateInputValue, toDateTimeInputValue } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import type { Opportunity, Priority } from "@/lib/generated/prisma/client";
 
 export type CompanyOption = { id: string; name: string };
@@ -61,6 +62,7 @@ export function OpportunityDialog({
   stages: StageDef[];
   trigger: React.ReactElement<Record<string, unknown>>;
 }) {
+  const timeZone = useTimeZone();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -336,7 +338,7 @@ export function OpportunityDialog({
                 id="appliedAt"
                 name="appliedAt"
                 type="date"
-                defaultValue={toDateInputValue(opportunity?.appliedAt)}
+                defaultValue={toDateInputValue(opportunity?.appliedAt, timeZone)}
               />
             </div>
             <div className="space-y-2">
@@ -345,7 +347,7 @@ export function OpportunityDialog({
                 id="nextFollowUpAt"
                 name="nextFollowUpAt"
                 type="datetime-local"
-                defaultValue={toDateTimeInputValue(opportunity?.nextFollowUpAt)}
+                defaultValue={toDateTimeInputValue(opportunity?.nextFollowUpAt, timeZone)}
               />
             </div>
           </div>

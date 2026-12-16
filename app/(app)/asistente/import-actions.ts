@@ -5,7 +5,8 @@ import { currentUserId } from "@/lib/auth";
 import { getActiveTrack, getBusinessName } from "@/lib/active-track";
 import { getVocab, withBusinessName } from "@/lib/tracks";
 import { normalizeUrl } from "@/lib/utils";
-import { parseDateInput } from "@/lib/dates";
+import { parseDateTimeInput } from "@/lib/dates";
+import { getUserTimeZone } from "@/lib/timezone";
 import { CompanySchema, ContactSchema } from "@/lib/validation";
 import {
   parseImportWorkbook,
@@ -38,6 +39,7 @@ export async function importFromExcel(
   formData: FormData
 ): Promise<ImportResult> {
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
@@ -152,7 +154,7 @@ export async function importFromExcel(
         );
       }
     }
-    const created = await createContactRow(ct, companyId, track, userId);
+    const created = await createContactRow(ct, companyId, track, userId, timeZone);
     if (!created) {
       warnings.push(`Contactos, fila ${ct.row}: datos inválidos, no lo cargué.`);
       continue;
@@ -243,7 +245,8 @@ async function createContactRow(
   ct: ParsedContact,
   companyId: string | null,
   track: string,
-  userId: string
+  userId: string,
+  timeZone: string
 ): Promise<boolean> {
   const input = {
     name: ct.name,
@@ -265,7 +268,8 @@ async function createContactRow(
       linkedinUrl: normalizeUrl(input.linkedinUrl),
       phone: input.phone?.trim() || null,
       relationshipStrength: input.relationshipStrength,
-      nextFollowUpAt: parseDateInput(input.nextFollowUpAt),
+      // La planilla trae solo la fecha: se agenda a las 09:00 de la zona del usuario.
+      nextFollowUpAt: parseDateTimeInput(input.nextFollowUpAt, timeZone),
       notes: input.notes?.trim() || null,
       track,
       userId,

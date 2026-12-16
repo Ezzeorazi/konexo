@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, MessageSquarePlus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
 import {
   deleteContact,
   patchContactField,
@@ -49,6 +50,7 @@ export default async function ContactoDetailPage({
 }) {
   const { id } = await params;
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const contact = await prisma.contact.findFirst({
     where: { id, userId },
     include: {
@@ -194,10 +196,10 @@ export default async function ContactoDetailPage({
             <div className="border-t pt-3">
               <FieldRow label="Próximo follow-up">
                 <EditableText
-                  value={toDateTimeInputValue(contact.nextFollowUpAt)}
+                  value={toDateTimeInputValue(contact.nextFollowUpAt, timeZone)}
                   display={
                     contact.nextFollowUpAt
-                      ? formatDateTime(contact.nextFollowUpAt)
+                      ? formatDateTime(contact.nextFollowUpAt, timeZone)
                       : undefined
                   }
                   type="datetime-local"

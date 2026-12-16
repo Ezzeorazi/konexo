@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
 import {
   deleteOpportunity,
   patchOpportunityField,
@@ -96,6 +97,7 @@ export default async function OportunidadDetailPage({
 }) {
   const { id } = await params;
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const opportunity = await prisma.opportunity.findFirst({
     where: { id, userId },
     include: {
@@ -274,8 +276,8 @@ export default async function OportunidadDetailPage({
                   </p>
                   <div className="text-lg font-medium">
                     <EditableText
-                      value={toDateTimeInputValue(followUp)}
-                      display={followUp ? formatDateTime(followUp) : undefined}
+                      value={toDateTimeInputValue(followUp, timeZone)}
+                      display={followUp ? formatDateTime(followUp, timeZone) : undefined}
                       type="datetime-local"
                       placeholder={
                         isOwn
@@ -475,10 +477,10 @@ export default async function OportunidadDetailPage({
               </FieldRow>
               <FieldRow label={vocab.firstDateLabel}>
                 <EditableText
-                  value={toDateInputValue(opportunity.appliedAt)}
+                  value={toDateInputValue(opportunity.appliedAt, timeZone)}
                   display={
                     opportunity.appliedAt
-                      ? formatDate(opportunity.appliedAt)
+                      ? formatDate(opportunity.appliedAt, timeZone)
                       : undefined
                   }
                   type="date"

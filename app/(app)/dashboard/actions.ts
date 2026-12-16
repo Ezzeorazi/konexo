@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
+import { formatTime, startOfTodayIn, toIsoDay } from "@/lib/dates";
 import { getActiveTrack, getBusinessName } from "@/lib/active-track";
 import { getVocab, withBusinessName } from "@/lib/tracks";
 import { getTrackStages } from "@/lib/stages";
@@ -31,13 +33,12 @@ export async function dailyReview(): Promise<
     stages.find((s) => s.key === key)?.label ?? key;
 
   const now = new Date();
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const hhmm = (d: Date) =>
-    `${String(d.getHours()).padStart(2, "0")}:${String(
-      d.getMinutes()
-    ).padStart(2, "0")}`;
+  // "Hoy" es el día local del usuario, no el del server (Vercel corre en UTC:
+  // de noche en América ya sería "mañana").
+  const timeZone = await getUserTimeZone(userId);
+  const startOfToday = startOfTodayIn(timeZone, now);
+  const iso = (d: Date) => toIsoDay(d, timeZone);
+  const hhmm = (d: Date) => formatTime(d, timeZone);
 
   const [
     activity,

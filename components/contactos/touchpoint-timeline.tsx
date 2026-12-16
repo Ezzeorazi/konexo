@@ -14,6 +14,7 @@ import {
 } from "@/app/(app)/contactos/actions";
 import { TOUCHPOINT_TYPES, touchpointTypeLabels } from "@/lib/labels";
 import { formatDate, formatRelative, toDateInputValue } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import type { TouchpointType } from "@/lib/generated/prisma/client";
 
 export type TimelineTouchpoint = {
@@ -39,6 +40,7 @@ export function TouchpointTimeline({ items }: { items: TimelineTouchpoint[] }) {
 }
 
 function TouchpointRow({ tp }: { tp: TimelineTouchpoint }) {
+  const timeZone = useTimeZone();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -70,8 +72,8 @@ function TouchpointRow({ tp }: { tp: TimelineTouchpoint }) {
           }
         />
         <EditableText
-          value={toDateInputValue(tp.occurredAt)}
-          display={formatDate(tp.occurredAt)}
+          value={toDateInputValue(tp.occurredAt, timeZone)}
+          display={formatDate(tp.occurredAt, timeZone)}
           type="date"
           ariaLabel="Editar fecha del touchpoint"
           className="text-xs text-muted-foreground"

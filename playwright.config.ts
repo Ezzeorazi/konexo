@@ -19,6 +19,9 @@ const nextEnv: Record<string, string> = {
   NEXT_PUBLIC_POSTHOG_KEY: "",
   SETTINGS_ENCRYPTION_KEY:
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  // El server corre en UTC como en Vercel, aunque la máquina esté en otra zona:
+  // así los E2E reproducen el desfasaje server/navegador (auditoría P0 #1).
+  TZ: "UTC",
 };
 
 export default defineConfig({

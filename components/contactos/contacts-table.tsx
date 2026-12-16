@@ -12,6 +12,7 @@ import {
 import { StrengthBadge, TrackBadge } from "@/components/badges";
 import { RowLink } from "@/components/clickable";
 import { formatDateTime } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import { getVocab, isTrack, TRACKS, type Track } from "@/lib/tracks";
 import { cn } from "@/lib/utils";
 import type { RelationshipStrength } from "@/lib/generated/prisma/client";
@@ -29,6 +30,7 @@ export type ContactRow = {
 // Directorio de contactos COMPARTIDO entre modos: se ven todos, con un badge
 // del modo al que pertenece cada uno, y chips para filtrar por modo.
 export function ContactsTable({ contacts }: { contacts: ContactRow[] }) {
+  const timeZone = useTimeZone();
   const [filter, setFilter] = useState<Track | "all">("all");
 
   // Modos presentes en los datos, en el orden canónico de TRACKS.
@@ -102,7 +104,7 @@ export function ContactsTable({ contacts }: { contacts: ContactRow[] }) {
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {contact.nextFollowUpAt
-                    ? formatDateTime(contact.nextFollowUpAt)
+                    ? formatDateTime(contact.nextFollowUpAt, timeZone)
                     : "—"}
                 </TableCell>
               </RowLink>

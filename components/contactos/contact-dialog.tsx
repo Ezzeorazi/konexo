@@ -33,6 +33,7 @@ import {
   relationshipStrengthLabels,
 } from "@/lib/labels";
 import { toDateTimeInputValue } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import type {
   Contact,
   RelationshipStrength,
@@ -54,6 +55,7 @@ export function ContactDialog({
   track?: Track;
   trigger: React.ReactElement<Record<string, unknown>>;
 }) {
+  const timeZone = useTimeZone();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -204,7 +206,7 @@ export function ContactDialog({
                 id="nextFollowUpAt"
                 name="nextFollowUpAt"
                 type="datetime-local"
-                defaultValue={toDateTimeInputValue(contact?.nextFollowUpAt)}
+                defaultValue={toDateTimeInputValue(contact?.nextFollowUpAt, timeZone)}
               />
             </div>
           </div>

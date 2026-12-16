@@ -5,6 +5,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
 import { setSettings } from "@/lib/settings";
+import { isValidTimeZone } from "@/lib/dates";
+import {
+  TIME_ZONE_COOKIE,
+  TIME_ZONE_SETTING,
+  hasSavedTimeZone,
+} from "@/lib/timezone";
 import { generateAiText } from "@/lib/ai";
 import { TRACKS, isTrack, type Track } from "@/lib/tracks";
 import { CVVersionSchema, firstZodError } from "@/lib/validation";
@@ -152,4 +158,26 @@ export async function saveAiSettings(input: {
   await setSettings(entries);
   revalidatePath("/configuracion");
   return { ok: true as const };
+}
+
+// --- Zona horaria (auditoría P0 #1) -----------------------------------------
+// `detected`: la manda el navegador al cargar la app. Solo se guarda si el
+// usuario todavía no tiene una (no pisa una elección manual). Además deja la
+// cookie para que el primer render ya use la zona correcta.
+export async function saveTimeZone(timeZone: string, opts?: { detected?: boolean }) {
+  if (!isValidTimeZone(timeZone)) {
+    return { ok: false as const, error: "Zona horaria inválida." };
+  }
+  const userId = await currentUserId();
+  (await cookies()).set(TIME_ZONE_COOKIE, timeZone, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: "lax",
+  });
+  if (opts?.detected && (await hasSavedTimeZone(userId))) {
+    return { ok: true as const, saved: false };
+  }
+  await setSettings([{ key: TIME_ZONE_SETTING, value: timeZone }]);
+  revalidatePath("/", "layout");
+  return { ok: true as const, saved: true };
 }

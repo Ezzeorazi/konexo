@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { buildCalendar, type IcsEvent } from "@/lib/ics";
+import { getUserTimeZone } from "@/lib/timezone";
 import { getVocab, stageLabel, isTrack, DEFAULT_TRACK, type Track } from "@/lib/tracks";
 
 // Feed iCalendar PÚBLICO de los follow-ups del usuario. No usa la sesión de
@@ -89,7 +90,8 @@ export async function GET(
     });
   }
 
-  const body = buildCalendar(events, "Konexo · Follow-ups");
+  const timeZone = await getUserTimeZone(userId);
+  const body = buildCalendar(events, "Konexo · Follow-ups", timeZone);
 
   return new Response(body, {
     headers: {

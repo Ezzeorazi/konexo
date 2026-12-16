@@ -23,6 +23,7 @@ import {
   type GateVerdict,
 } from "@/lib/fit";
 import { formatDate } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import { cn } from "@/lib/utils";
 
 const VERDICT_STYLE: Record<FitVerdict, string> = {
@@ -108,6 +109,7 @@ export function FitCard({
 }
 
 function FitReportView({ report }: { report: FitReport }) {
+  const timeZone = useTimeZone();
   return (
     <div className="space-y-4">
       {/* Puntaje + veredicto */}
@@ -130,7 +132,7 @@ function FitReportView({ report }: { report: FitReport }) {
             {FIT_VERDICT_ADVICE[report.verdict]}
           </p>
           <p className="text-xs text-muted-foreground">
-            Evaluado el {formatDate(new Date(report.evaluatedAt))}
+            Evaluado el {formatDate(new Date(report.evaluatedAt), timeZone)}
           </p>
         </div>
       </div>

@@ -7,7 +7,7 @@ function lines(ics: string): string[] {
 
 describe("buildCalendar", () => {
   it("emite un calendario válido y vacío con solo el envoltorio", () => {
-    const out = buildCalendar([], "Mi calendario");
+    const out = buildCalendar([], "Mi calendario", "UTC");
     const ls = lines(out);
     expect(ls[0]).toBe("BEGIN:VCALENDAR");
     expect(ls).toContain("VERSION:2.0");
@@ -19,7 +19,7 @@ describe("buildCalendar", () => {
   });
 
   it("usa saltos de línea CRLF y termina con CRLF", () => {
-    const out = buildCalendar([], "x");
+    const out = buildCalendar([], "x", "UTC");
     expect(out).toMatch(/\r\n/);
     expect(out.endsWith("\r\n")).toBe(true);
   });
@@ -30,7 +30,7 @@ describe("buildCalendar", () => {
       date: new Date("2026-07-15T00:00:00Z"),
       summary: "Follow-up: Acme",
     };
-    const ls = lines(buildCalendar([ev], "cal"));
+    const ls = lines(buildCalendar([ev], "cal", "UTC"));
     expect(ls).toContain("BEGIN:VEVENT");
     expect(ls).toContain("UID:opp-1@konexo");
     expect(ls).toContain("DTSTART;VALUE=DATE:20260715");
@@ -45,9 +45,9 @@ describe("buildCalendar", () => {
       date: new Date("2026-07-15T14:30:00Z"),
       summary: "Contactar a Ana",
     };
-    const ls = lines(buildCalendar([ev], "cal"));
-    expect(ls).toContain("DTSTART:20260715T143000");
-    expect(ls).toContain("DTEND:20260715T153000"); // +1 hora
+    const ls = lines(buildCalendar([ev], "cal", "UTC"));
+    expect(ls).toContain("DTSTART:20260715T143000Z");
+    expect(ls).toContain("DTEND:20260715T153000Z"); // +1 hora, en UTC
     expect(ls).toContain("TRIGGER;RELATED=START:PT0S");
   });
 
@@ -59,7 +59,7 @@ describe("buildCalendar", () => {
       description: "detalle",
       url: "https://konexo.site/oportunidades/1",
     };
-    const ls = lines(buildCalendar([withExtras], "cal"));
+    const ls = lines(buildCalendar([withExtras], "cal", "UTC"));
     expect(ls).toContain("DESCRIPTION:detalle");
     expect(ls).toContain("URL:https://konexo.site/oportunidades/1");
 
@@ -68,7 +68,7 @@ describe("buildCalendar", () => {
       date: new Date("2026-07-15T00:00:00Z"),
       summary: "s",
     };
-    const ls2 = lines(buildCalendar([minimal], "cal"));
+    const ls2 = lines(buildCalendar([minimal], "cal", "UTC"));
     expect(ls2.some((l) => l.startsWith("URL:"))).toBe(false);
   });
 
@@ -78,7 +78,7 @@ describe("buildCalendar", () => {
       date: new Date("2026-07-15T00:00:00Z"),
       summary: "a, b; c\\d\ne",
     };
-    const out = buildCalendar([ev], "cal");
+    const out = buildCalendar([ev], "cal", "UTC");
     expect(out).toContain("SUMMARY:a\\, b\\; c\\\\d\\ne");
   });
 
@@ -88,7 +88,7 @@ describe("buildCalendar", () => {
       date: new Date("2026-07-15T00:00:00Z"),
       summary: "X".repeat(200),
     };
-    const ls = lines(buildCalendar([ev], "cal"));
+    const ls = lines(buildCalendar([ev], "cal", "UTC"));
     // Debe existir al menos una línea de continuación (empieza con espacio).
     expect(ls.some((l) => l.startsWith(" "))).toBe(true);
     // Ninguna línea física supera los 75 caracteres.
@@ -100,8 +100,47 @@ describe("buildCalendar", () => {
       { uid: "a", date: new Date("2026-07-15T00:00:00Z"), summary: "A" },
       { uid: "b", date: new Date("2026-07-16T00:00:00Z"), summary: "B" },
     ];
-    const out = buildCalendar(evs, "cal");
+    const out = buildCalendar(evs, "cal", "UTC");
     expect(out.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     expect(out.match(/END:VEVENT/g)).toHaveLength(2);
+  });
+
+  describe("con la zona del usuario (America/Cancun, UTC-5)", () => {
+    it("las 09:00 de Cancún (14:00Z) salen como instante UTC, no como hora flotante", () => {
+      const ls = lines(
+        buildCalendar(
+          [{ uid: "u", date: new Date("2026-12-19T14:00:00Z"), summary: "S" }],
+          "cal",
+          "America/Cancun"
+        )
+      );
+      expect(ls).toContain("DTSTART:20261219T140000Z");
+      expect(ls).toContain("X-WR-TIMEZONE:America/Cancun");
+      expect(ls).toContain("TRIGGER;RELATED=START:PT0S");
+    });
+
+    it("medianoche en Cancún (05:00Z) es día completo, en el día local", () => {
+      const ls = lines(
+        buildCalendar(
+          [{ uid: "u", date: new Date("2026-07-02T05:00:00Z"), summary: "S" }],
+          "cal",
+          "America/Cancun"
+        )
+      );
+      expect(ls).toContain("DTSTART;VALUE=DATE:20260702");
+      expect(ls).toContain("DTEND;VALUE=DATE:20260703");
+    });
+
+    it("el día completo cruza bien un fin de mes", () => {
+      const ls = lines(
+        buildCalendar(
+          [{ uid: "u", date: new Date("2026-12-31T05:00:00Z"), summary: "S" }],
+          "cal",
+          "America/Cancun"
+        )
+      );
+      expect(ls).toContain("DTSTART;VALUE=DATE:20261231");
+      expect(ls).toContain("DTEND;VALUE=DATE:20270101");
+    });
   });
 });

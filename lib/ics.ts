@@ -1,10 +1,13 @@
+import { isMidnightIn, toIsoDay } from "@/lib/dates";
+
 // Generador de iCalendar (RFC 5545) para el feed de follow-ups de Konexo.
 //
 // A partir de los nextFollowUpAt de oportunidades y contactos emitimos:
 //  - un evento de DÍA COMPLETO (VALUE=DATE) con alarma a las 9am, cuando el
-//    follow-up no tiene hora (medianoche), o
-//  - un evento CON HORARIO (hora de pared flotante) y alarma al inicio, cuando
-//    el usuario eligió una hora.
+//    follow-up cae a medianoche en la zona del usuario (follow-up viejo, sin
+//    hora elegida), o
+//  - un evento CON HORARIO en UTC ("Z") y alarma al inicio. El instante es real
+//    (auditoría P0 #1): cada app de calendario lo muestra en la zona del equipo.
 // Sin dependencias: el formato es texto plano con líneas CRLF.
 //
 // Nota de compatibilidad: Apple Calendar / Outlook / Thunderbird respetan la
@@ -16,7 +19,7 @@
 export type IcsEvent = {
   /** Identificador estable: mismo UID = mismo evento (se actualiza, no duplica). */
   uid: string;
-  /** Día del follow-up (se usa la fecha en UTC para el valor DATE). */
+  /** Instante del follow-up (UTC real). */
   date: Date;
   summary: string;
   description?: string;
@@ -26,12 +29,7 @@ export type IcsEvent = {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Fecha → "YYYYMMDD" usando componentes UTC (el follow-up se guarda a medianoche). */
-function dateValue(d: Date): string {
-  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
-}
-
-/** Instante → "YYYYMMDDTHHMMSSZ" (UTC), para DTSTAMP. */
+/** Instante → "YYYYMMDDTHHMMSSZ" (UTC), para DTSTAMP y eventos con hora. */
 function timestampValue(d: Date): string {
   return (
     `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
@@ -39,21 +37,11 @@ function timestampValue(d: Date): string {
   );
 }
 
-/** Instante → "YYYYMMDDTHHMMSS" (hora flotante, sin Z). Usa los componentes
- *  UTC del Date, que es la "hora de pared" que el usuario eligió y que la app
- *  muestra. Sin TZID: cada calendario lo muestra tal cual. */
-function localDateTimeValue(d: Date): string {
-  return (
-    `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
-    `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`
-  );
-}
-
-/** ¿El follow-up es de día completo (sin hora elegida)? */
-function isAllDay(d: Date): boolean {
-  return (
-    d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0
-  );
+/** Día de calendario en la zona del usuario → "YYYYMMDD" (+ offset en días). */
+function dateValue(d: Date, timeZone: string, plusDays = 0): string {
+  const [y, m, day] = toIsoDay(d, timeZone).split("-").map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, day + plusDays));
+  return `${shifted.getUTCFullYear()}${pad(shifted.getUTCMonth() + 1)}${pad(shifted.getUTCDate())}`;
 }
 
 /** Escapa texto para campos TEXT de iCalendar (RFC 5545 §3.3.11). */
@@ -80,12 +68,12 @@ function foldLine(line: string): string {
   return parts.join("\r\n");
 }
 
-function nextDay(d: Date): Date {
-  return new Date(d.getTime() + 24 * 60 * 60 * 1000);
-}
-
 /** Arma el documento .ics completo a partir de los eventos. */
-export function buildCalendar(events: IcsEvent[], calendarName: string): string {
+export function buildCalendar(
+  events: IcsEvent[],
+  calendarName: string,
+  timeZone: string
+): string {
   const stamp = timestampValue(new Date());
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -94,23 +82,24 @@ export function buildCalendar(events: IcsEvent[], calendarName: string): string 
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(calendarName)}`,
-    "X-WR-TIMEZONE:America/Argentina/Buenos_Aires",
+    `X-WR-TIMEZONE:${timeZone}`,
   ];
 
   for (const ev of events) {
-    const allDay = isAllDay(ev.date);
+    // Día completo: el follow-up cae a medianoche en la zona del usuario.
+    const allDay = isMidnightIn(ev.date, timeZone);
     lines.push("BEGIN:VEVENT", `UID:${ev.uid}`, `DTSTAMP:${stamp}`);
     if (allDay) {
       lines.push(
-        `DTSTART;VALUE=DATE:${dateValue(ev.date)}`,
-        `DTEND;VALUE=DATE:${dateValue(nextDay(ev.date))}`
+        `DTSTART;VALUE=DATE:${dateValue(ev.date, timeZone)}`,
+        `DTEND;VALUE=DATE:${dateValue(ev.date, timeZone, 1)}`
       );
     } else {
-      // Evento de 1h a la hora elegida (hora flotante).
+      // Evento de 1h a la hora elegida, en UTC.
       const end = new Date(ev.date.getTime() + 60 * 60 * 1000);
       lines.push(
-        `DTSTART:${localDateTimeValue(ev.date)}`,
-        `DTEND:${localDateTimeValue(end)}`
+        `DTSTART:${timestampValue(ev.date)}`,
+        `DTEND:${timestampValue(end)}`
       );
     }
     lines.push(`SUMMARY:${escapeText(ev.summary)}`);

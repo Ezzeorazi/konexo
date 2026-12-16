@@ -1,6 +1,7 @@
 import { Plus, FileText, Pencil, Download } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
 import { getSettingsMap } from "@/lib/settings";
 import { deleteCVVersion } from "@/app/(app)/configuracion/actions";
 import { PageHeader } from "@/components/page-header";
@@ -27,6 +28,7 @@ import { getEnabledTracks } from "@/lib/active-track";
 import { getTrackStagesFull } from "@/lib/stages";
 import { fortunesEnabled } from "@/lib/fortune-data";
 import { FortunesToggle } from "@/components/galletas/fortunes-toggle";
+import { TimeZoneForm } from "@/components/configuracion/time-zone-form";
 import { JobProfileForm } from "@/components/configuracion/job-profile-form";
 import { getJobProfile } from "@/lib/job-profile";
 import { CalibrationTable } from "@/components/configuracion/calibration-table";
@@ -37,6 +39,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ConfiguracionPage() {
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
   const [settingsMap, cvVersions, enabledTracks] = await Promise.all([
     getSettingsMap([
       "aiBusiness",
@@ -116,6 +119,19 @@ export default async function ConfiguracionPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Card className="mb-6 h-fit">
+        <CardHeader>
+          <CardTitle className="text-base">🕘 Zona horaria</CardTitle>
+          <CardDescription>
+            Los follow-ups se muestran y se agendan en esta zona, en toda la app
+            y en el calendario suscripto. Se detecta sola la primera vez.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TimeZoneForm />
+        </CardContent>
+      </Card>
 
       {enabledTracks.includes("jobs") ? (
         <Card className="mb-6 h-fit">
@@ -235,7 +251,7 @@ export default async function ConfiguracionPage() {
                         <p className="text-xs text-muted-foreground">
                           {[
                             cv.fileName,
-                            `creada el ${formatDate(cv.createdAt)}`,
+                            `creada el ${formatDate(cv.createdAt, timeZone)}`,
                             `${cv._count.opportunities} oportunidad${
                               cv._count.opportunities === 1 ? "" : "es"
                             }`,

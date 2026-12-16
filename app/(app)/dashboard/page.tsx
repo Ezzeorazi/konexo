@@ -10,6 +10,7 @@ import {
   Building2,
 } from "lucide-react";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
 import {
   Card,
   CardContent,
@@ -35,6 +36,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const userId = await currentUserId();
   const { track } = await getActiveTrack();
+  const timeZone = await getUserTimeZone(userId);
   const vocab = getVocab(track);
   const stages = await getTrackStages(track);
 
@@ -224,7 +226,7 @@ export default async function DashboardPage() {
                                 ? "bg-alarm text-paper"
                                 : "bg-paper text-ink"
                             )}
-                            title={formatDateTime(fu.date)}
+                            title={formatDateTime(fu.date, timeZone)}
                           >
                             {overdue
                               ? formatOverdue(fu.date)

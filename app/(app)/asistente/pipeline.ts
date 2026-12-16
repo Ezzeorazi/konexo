@@ -7,6 +7,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
+import { toIsoDay } from "@/lib/dates";
 import { getSettingsMap } from "@/lib/settings";
 import { INJECTION_GUARD, userData } from "@/lib/prompt-safety";
 import { getActiveTrack, getBusinessName } from "@/lib/active-track";
@@ -26,7 +28,6 @@ import {
 } from "@/lib/labels";
 import { FIT_VERDICT_LABELS, type FitVerdict } from "@/lib/fit";
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const money = (n: number) =>
   n.toLocaleString("es-AR", { maximumFractionDigits: 0 });
 
@@ -82,6 +83,8 @@ export const BUSINESS_PROFILE_KEYS = [
 
 export type PipelineData = {
   now: Date;
+  /** Zona horaria del usuario: las fechas que ve la IA son de su día local. */
+  timeZone: string;
   track: Track;
   vocab: TrackVocab;
   stages: StageDef[];
@@ -136,6 +139,8 @@ export function profilePromptBlock(p: BusinessProfile): string {
 export async function gatherPipeline(): Promise<PipelineData> {
   const now = new Date();
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
+  const iso = (d: Date) => toIsoDay(d, timeZone);
   const [{ track }, businessName] = await Promise.all([
     getActiveTrack(),
     getBusinessName(),
@@ -332,6 +337,7 @@ export async function gatherPipeline(): Promise<PipelineData> {
 
   return {
     now,
+    timeZone,
     track,
     vocab,
     stages,
@@ -387,7 +393,7 @@ export function buildChatSystemPrompt(data: PipelineData): string {
   });
 
   const context = [
-    `Fecha de hoy: ${iso(data.now)}`,
+    `Fecha de hoy: ${toIsoDay(data.now, data.timeZone)}`,
     `Modo activo: ${vocab.name}. La entidad central se llama "${vocab.oppSingular}" y las empresas/cuentas se llaman "${vocab.companyPlural}".`,
     `Etapas del embudo: ${stages.map((s) => s.label).join(" → ")}.`,
     `Resumen: ${data.counts.opps} ${vocab.oppPlural.toLowerCase()} activas · ${data.counts.companies} ${vocab.companyPlural.toLowerCase()} · ${data.counts.contacts} contactos.`,

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { CalendarClock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { currentUserId } from "@/lib/auth";
+import { getUserTimeZone } from "@/lib/timezone";
 import { getSetting } from "@/lib/settings";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -28,6 +29,7 @@ type AgendaItem = {
 
 export default async function CalendarioPage() {
   const userId = await currentUserId();
+  const timeZone = await getUserTimeZone(userId);
 
   const [token, opportunities, contacts] = await Promise.all([
     getSetting("calendarToken"),
@@ -116,12 +118,14 @@ export default async function CalendarioPage() {
                 <AgendaList
                   title={`Vencidos (${overdue.length})`}
                   items={overdue}
+                  timeZone={timeZone}
                   overdue
                 />
               ) : null}
               <AgendaList
                 title={`Próximos (${upcoming.length})`}
                 items={upcoming}
+                timeZone={timeZone}
               />
             </>
           )}
@@ -138,10 +142,12 @@ export default async function CalendarioPage() {
 function AgendaList({
   title,
   items,
+  timeZone,
   overdue = false,
 }: {
   title: string;
   items: AgendaItem[];
+  timeZone: string;
   overdue?: boolean;
 }) {
   return (
@@ -172,7 +178,7 @@ function AgendaList({
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-sm">{formatDateTime(i.date)}</p>
+                <p className="text-sm">{formatDateTime(i.date, timeZone)}</p>
                 <p
                   className={
                     overdue

@@ -15,6 +15,7 @@ import { generateInterviewPrep } from "@/app/(app)/oportunidades/interview-actio
 import { INTERVIEW_STAGES, type InterviewStage } from "@/lib/interview";
 import { startMockInterview } from "@/lib/mock-interview-event";
 import { formatDate } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import { cn } from "@/lib/utils";
 
 export function InterviewPrepCard({
@@ -31,6 +32,7 @@ export function InterviewPrepCard({
   highlight: boolean;
   initialPrep: { text: string; stage: InterviewStage; at: string } | null;
 }) {
+  const timeZone = useTimeZone();
   const [stage, setStage] = useState<InterviewStage>(initialPrep?.stage ?? "screening");
   const [prep, setPrep] = useState(initialPrep);
   const [pending, startTransition] = useTransition();
@@ -115,7 +117,7 @@ export function InterviewPrepCard({
             <p className="text-xs text-muted-foreground">
               Pack para{" "}
               {INTERVIEW_STAGES.find((s) => s.key === prep.stage)?.label ?? prep.stage}{" "}
-              · {formatDate(new Date(prep.at))}
+              · {formatDate(new Date(prep.at), timeZone)}
             </p>
             <div className="max-h-96 overflow-y-auto rounded-md border bg-muted/30 p-3">
               <p className="whitespace-pre-wrap text-sm">{prep.text}</p>

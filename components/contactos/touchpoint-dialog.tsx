@@ -26,6 +26,7 @@ import {
 import { createTouchpoint } from "@/app/(app)/contactos/actions";
 import { TOUCHPOINT_TYPES, touchpointTypeLabels } from "@/lib/labels";
 import { toDateInputValue } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import type { TouchpointType } from "@/lib/generated/prisma/client";
 
 export type OpportunityOption = { id: string; title: string };
@@ -50,6 +51,7 @@ export function TouchpointDialog({
   defaultType?: TouchpointType;
   trigger: React.ReactElement<Record<string, unknown>>;
 }) {
+  const timeZone = useTimeZone();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -116,7 +118,7 @@ export function TouchpointDialog({
                 id="occurredAt"
                 name="occurredAt"
                 type="date"
-                defaultValue={toDateInputValue(new Date())}
+                defaultValue={toDateInputValue(new Date(), timeZone)}
               />
             </div>
           </div>

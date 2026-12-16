@@ -20,6 +20,7 @@ import { updateOpportunityStage } from "@/app/(app)/oportunidades/actions";
 import { PriorityBadge } from "@/components/badges";
 import { labelFor, type StageDef } from "@/lib/tracks";
 import { formatDateTime, formatOverdue } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import { getOwnAccent } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,7 @@ function OpportunityCard({
   opportunity: KanbanOpportunity;
   dragging?: boolean;
 }) {
+  const timeZone = useTimeZone();
   const overdue =
     opportunity.nextFollowUpAt && opportunity.nextFollowUpAt < new Date();
   const isOwn = opportunity.kind === "own";
@@ -105,7 +107,7 @@ function OpportunityCard({
             <CalendarClock className="size-3" />
             {overdue
               ? formatOverdue(opportunity.nextFollowUpAt)
-              : formatDateTime(opportunity.nextFollowUpAt)}
+              : formatDateTime(opportunity.nextFollowUpAt, timeZone)}
           </span>
         ) : null}
       </div>

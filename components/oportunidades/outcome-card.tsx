@@ -23,6 +23,7 @@ import {
   type OutcomeResult,
 } from "@/lib/outcome";
 import { formatDate } from "@/lib/dates";
+import { useTimeZone } from "@/components/time-zone-provider";
 import { cn } from "@/lib/utils";
 
 export type OutcomeData = {
@@ -78,6 +79,7 @@ export function OutcomeCard({
   /** La búsqueda ya está en una etapa final sin resultado registrado. */
   highlight: boolean;
 }) {
+  const timeZone = useTimeZone();
   const [saved, setSaved] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<OutcomeResult | null>(initial?.result ?? null);
@@ -200,7 +202,7 @@ export function OutcomeCard({
               {outcomeReachedLabel(saved.reached).toLowerCase()}
               <span className="text-xs text-muted-foreground">
                 {" "}
-                · {formatDate(new Date(saved.at))}
+                · {formatDate(new Date(saved.at), timeZone)}
               </span>
             </p>
             {saved.feedback ? (
