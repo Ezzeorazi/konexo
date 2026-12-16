@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SOURCES } from "@/lib/sources";
 
 // Validación de formas con Zod (auditoría M4 / Prioridad 3). Prisma ya
 // parametriza las queries (no hay SQL injection), pero validamos los inputs de
@@ -47,6 +48,8 @@ export const OpportunitySchema = z.object({
   companyId: optionalId,
   stage: requiredText(60),
   kind: z.enum(["client", "own"]).optional(),
+  // "" = sin origen. Si el url es de una plataforma conocida, el url manda.
+  source: z.union([z.literal(""), z.enum(SOURCES)]).optional(),
   accentColor: optionalText(30),
   accentEmoji: optionalText(20),
   url: optionalText(2000),

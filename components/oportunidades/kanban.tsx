@@ -22,6 +22,7 @@ import { labelFor, type StageDef } from "@/lib/tracks";
 import { formatDateTime, formatOverdue } from "@/lib/dates";
 import { useTimeZone } from "@/components/time-zone-provider";
 import { getOwnAccent } from "@/lib/appearance";
+import { SOURCES, isSource, sourceLabels, type Source } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 
 export type KanbanOpportunity = {
@@ -33,6 +34,8 @@ export type KanbanOpportunity = {
   company: { id: string; name: string } | null;
   /** "own" marca un proyecto propio (aspecto distinguible). */
   kind?: string;
+  /** Origen (Upwork, LinkedIn, Indeed...): lib/sources.ts. */
+  source?: string | null;
   accentColor?: string | null;
   accentEmoji?: string | null;
 };
@@ -97,6 +100,11 @@ function OpportunityCard({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <PriorityBadge priority={opportunity.priority} />
+        {isSource(opportunity.source) ? (
+          <span className="rounded border border-ink/40 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+            {sourceLabels[opportunity.source]}
+          </span>
+        ) : null}
         {opportunity.nextFollowUpAt ? (
           <span
             className={cn(
@@ -188,6 +196,20 @@ export function Kanban({
   const router = useRouter();
   const [items, setItems] = useState(opportunities);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // Filtro por origen (auditoría P1 #6). "all" = sin filtrar.
+  const [sourceFilter, setSourceFilter] = useState<Source | "none" | "all">("all");
+  const sourceCounts = new Map<Source | "none", number>();
+  for (const o of items) {
+    const k = isSource(o.source) ? o.source : "none";
+    sourceCounts.set(k, (sourceCounts.get(k) ?? 0) + 1);
+  }
+  const hasSources = [...sourceCounts.keys()].some((k) => k !== "none");
+  const visible =
+    sourceFilter === "all"
+      ? items
+      : items.filter(
+          (o) => (isSource(o.source) ? o.source : "none") === sourceFilter
+        );
 
   // Re-sincroniza el estado local cuando llegan datos frescos del server
   // (patrón "adjusting state during render", evita un useEffect en cascada)
@@ -249,13 +271,39 @@ export function Kanban({
         <Hand className="size-4" />
         Mantené presionada una card para arrastrarla.
       </p>
+      {hasSources ? (
+        <div
+          className="mb-3 flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Filtrar por origen"
+        >
+          {(["all", ...SOURCES, "none"] as const)
+            .filter((k) => k === "all" || sourceCounts.has(k))
+            .map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={sourceFilter === k}
+                onClick={() => setSourceFilter(k)}
+                className={cn(
+                  "rounded-md border-2 border-ink px-2 py-0.5 font-display text-xs tracking-wide",
+                  sourceFilter === k ? "bg-ink text-paper" : "bg-paper text-ink"
+                )}
+              >
+                {k === "all"
+                  ? `TODOS (${items.length})`
+                  : `${(k === "none" ? "Sin origen" : sourceLabels[k]).toUpperCase()} (${sourceCounts.get(k)})`}
+              </button>
+            ))}
+        </div>
+      ) : null}
       <div className="flex gap-4 overflow-x-auto pb-4">
         {stages.map((stage) => (
           <Column
             key={stage.key}
             stage={stage.key}
             label={stage.label}
-            opportunities={items.filter((o) => o.stage === stage.key)}
+            opportunities={visible.filter((o) => o.stage === stage.key)}
           />
         ))}
       </div>

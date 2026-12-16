@@ -20,6 +20,7 @@ import {
   type ProjectKind,
 } from "@/lib/labels";
 import { OpportunitySchema, firstZodError } from "@/lib/validation";
+import { resolveSource } from "@/lib/sources";
 import type { Priority } from "@/lib/generated/prisma/client";
 
 export type OpportunityInput = {
@@ -28,6 +29,7 @@ export type OpportunityInput = {
   companyId?: string;
   stage: string;
   kind?: string; // client | own (solo aplica a tracks con entrega)
+  source?: string; // lib/sources.ts; si el url es de Upwork/LinkedIn/Indeed, manda el url
   url?: string;
   location?: string;
   salaryRange?: string;
@@ -41,12 +43,14 @@ export type OpportunityInput = {
 };
 
 function clean(input: OpportunityInput, timeZone: string) {
+  const url = normalizeUrl(input.url);
   return {
+    ...resolveSource(input.source, url),
     title: input.title.trim(),
     companyId: input.companyId || null,
     stage: input.stage,
     kind: input.kind === "own" ? "own" : "client",
-    url: normalizeUrl(input.url),
+    url,
     location: input.location?.trim() || null,
     salaryRange: input.salaryRange?.trim() || null,
     value: parseMoney(input.value),
@@ -59,6 +63,46 @@ function clean(input: OpportunityInput, timeZone: string) {
   };
 }
 
+// --- Dedupe por origen + id externo (auditoría P1 #6) -------------------------
+// Un mismo aviso (mismo id de Upwork/LinkedIn/Indeed) no se carga dos veces. La
+// unique (userId, source, externalId) lo garantiza en la base; este chequeo
+// previo da un mensaje claro que nombra la oportunidad existente.
+
+async function findDuplicate(
+  userId: string,
+  data: { source: string | null; externalId: string | null },
+  exceptId?: string
+) {
+  if (!data.source || !data.externalId) return null;
+  return prisma.opportunity.findFirst({
+    where: {
+      userId,
+      source: data.source,
+      externalId: data.externalId,
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: { id: true, title: true },
+  });
+}
+
+function duplicateResult(dup: { id: string; title: string }) {
+  return {
+    ok: false as const,
+    error: `Ya cargaste este aviso: "${dup.title}".`,
+    duplicateId: dup.id,
+  };
+}
+
+/** Choque con la unique por una carrera entre el chequeo y el insert. */
+function isUniqueViolation(e: unknown) {
+  return (e as { code?: string } | null)?.code === "P2002";
+}
+
+const RACE_DUPLICATE = {
+  ok: false as const,
+  error: "Ya cargaste este aviso.",
+};
+
 export async function createOpportunity(input: OpportunityInput) {
   const parsed = OpportunitySchema.safeParse(input);
   if (!parsed.success) {
@@ -67,9 +111,18 @@ export async function createOpportunity(input: OpportunityInput) {
   const track = isTrack(input.track) ? input.track : DEFAULT_TRACK;
   const userId = await currentUserId();
   const timeZone = await getUserTimeZone(userId);
-  const opportunity = await prisma.opportunity.create({
-    data: { ...clean(input, timeZone), track, userId },
-  });
+  const data = clean(input, timeZone);
+  const dup = await findDuplicate(userId, data);
+  if (dup) return duplicateResult(dup);
+  let opportunity;
+  try {
+    opportunity = await prisma.opportunity.create({
+      data: { ...data, track, userId },
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) return RACE_DUPLICATE;
+    throw e;
+  }
   await trackEvent(userId, "opportunity_created", { track });
   // Si la oportunidad ya nace con follow-up agendado, dispara "Fijar Radar".
   if (opportunity.nextFollowUpAt) await completeMission(userId, "setRadar");
@@ -85,10 +138,19 @@ export async function updateOpportunity(id: string, input: OpportunityInput) {
   }
   const userId = await currentUserId();
   const timeZone = await getUserTimeZone(userId);
-  const { count } = await prisma.opportunity.updateMany({
-    where: { id, userId },
-    data: clean(input, timeZone),
-  });
+  const data = clean(input, timeZone);
+  const dup = await findDuplicate(userId, data, id);
+  if (dup) return duplicateResult(dup);
+  let count: number;
+  try {
+    ({ count } = await prisma.opportunity.updateMany({
+      where: { id, userId },
+      data,
+    }));
+  } catch (e) {
+    if (isUniqueViolation(e)) return RACE_DUPLICATE;
+    throw e;
+  }
   if (count === 0) {
     return { ok: false as const, error: "No encontré la oportunidad." };
   }
@@ -108,6 +170,7 @@ const OPPORTUNITY_FIELDS = [
   "kind",
   "accentColor",
   "accentEmoji",
+  "source",
   "url",
   "location",
   "salaryRange",
@@ -140,6 +203,9 @@ function cleanOpportunityField(
       return { accentColor: value.trim() || null };
     case "accentEmoji":
       return { accentEmoji: value.trim() || null };
+    case "source":
+      // El origen se resuelve junto con el url en patchOpportunityField.
+      return {};
     case "url":
       return { url: normalizeUrl(value) };
     case "location":
@@ -208,10 +274,35 @@ export async function patchOpportunityField(
     }
   }
 
-  const { count } = await prisma.opportunity.updateMany({
-    where: { id, userId },
-    data,
-  });
+  // Origen y link van juntos: si el link es de Upwork/LinkedIn/Indeed, de ahí
+  // salen el origen y el id externo (y se chequea que no esté duplicado).
+  if (field === "source" || field === "url") {
+    const current = await prisma.opportunity.findFirst({
+      where: { id, userId },
+      select: { source: true, url: true },
+    });
+    if (!current) {
+      return { ok: false as const, error: "No encontré la oportunidad." };
+    }
+    const resolved = resolveSource(
+      field === "source" ? value : current.source,
+      field === "url" ? normalizeUrl(value) : current.url
+    );
+    const dup = await findDuplicate(userId, resolved, id);
+    if (dup) return duplicateResult(dup);
+    Object.assign(data, resolved);
+  }
+
+  let count: number;
+  try {
+    ({ count } = await prisma.opportunity.updateMany({
+      where: { id, userId },
+      data,
+    }));
+  } catch (e) {
+    if (isUniqueViolation(e)) return RACE_DUPLICATE;
+    throw e;
+  }
   if (count === 0) {
     return { ok: false as const, error: "No encontré la oportunidad." };
   }

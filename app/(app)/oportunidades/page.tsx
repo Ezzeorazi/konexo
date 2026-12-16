@@ -29,6 +29,7 @@ export default async function OportunidadesPage() {
         priority: true,
         nextFollowUpAt: true,
         kind: true,
+        source: true,
         accentColor: true,
         accentEmoji: true,
         company: { select: { id: true, name: true } },

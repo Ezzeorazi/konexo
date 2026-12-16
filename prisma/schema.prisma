@@ -67,6 +67,12 @@ model Opportunity {
   // defecto. No aplican a proyectos de cliente.
   accentColor        String?
   accentEmoji        String?
+  // Origen (auditoría P1 #6): upwork | linkedin | indeed | referral | direct |
+  // own | other (lib/sources.ts). `externalId` es el id del aviso/propuesta en
+  // esa plataforma, derivado del `url`; con la unique de abajo evita duplicados
+  // cuando un asistente sincroniza (Upwork, LinkedIn, Indeed).
+  source             String?
+  externalId         String?
   url                String?
   location           String?
   salaryRange        String?
@@ -107,6 +113,7 @@ model Opportunity {
   projectTasks    ProjectTask[]
   cookieVictories CookieVictory[]
 
+  @@unique([userId, source, externalId])
   @@index([userId, track])
   @@index([userId, track, stage])
 }

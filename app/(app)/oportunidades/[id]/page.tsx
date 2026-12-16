@@ -32,6 +32,7 @@ import {
 } from "@/components/oportunidades/inline-editors";
 import { EditableText } from "@/components/editable/editable-text";
 import { EditableSelect } from "@/components/editable/editable-select";
+import { SOURCES, sourceLabels } from "@/lib/sources";
 import { EditableMarkdown } from "@/components/editable/editable-markdown";
 import { ItemLink } from "@/components/clickable";
 import { CvTailorCard } from "@/components/oportunidades/cv-tailor-card";
@@ -459,6 +460,22 @@ export default async function OportunidadDetailPage({
                   />
                 </FieldRow>
               )}
+              <FieldRow label="Origen">
+                <EditableSelect
+                  value={opportunity.source ?? ""}
+                  ariaLabel="Cambiar origen"
+                  placeholder="Sin especificar"
+                  options={[
+                    { value: "", label: "Sin especificar" },
+                    ...SOURCES.map((k) => ({ value: k, label: sourceLabels[k] })),
+                  ]}
+                  onSave={patchOpportunityField.bind(
+                    null,
+                    opportunity.id,
+                    "source"
+                  )}
+                />
+              </FieldRow>
               <FieldRow label="Link">
                 <EditableText
                   value={opportunity.url ?? ""}

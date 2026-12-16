@@ -31,6 +31,7 @@ import {
 } from "@/app/(app)/oportunidades/actions";
 import { createCVVersion } from "@/app/(app)/configuracion/actions";
 import { PRIORITIES, priorityLabels, PROJECT_KINDS, projectKindLabels } from "@/lib/labels";
+import { SOURCES, sourceLabels, parseJobUrl, isSource } from "@/lib/sources";
 import {
   getVocab,
   isTrack,
@@ -84,6 +85,13 @@ export function OpportunityDialog({
     vocab.companySingular.charAt(0).toUpperCase() +
     vocab.companySingular.slice(1);
 
+  // Origen (auditoría P1 #6). Si el link es de Upwork/LinkedIn/Indeed se
+  // completa solo y el server deriva el id del aviso para no duplicar.
+  const [source, setSource] = useState<string>(
+    isSource(opportunity?.source) ? opportunity.source : ""
+  );
+  const [detected, setDetected] = useState(() => parseJobUrl(opportunity?.url));
+
   // Quick-create de versión de CV sin salir del form
   const [cvOptions, setCvOptions] = useState(cvVersions);
   const [cvVersionId, setCvVersionId] = useState(
@@ -118,6 +126,7 @@ export function OpportunityDialog({
       companyId: isOwn ? "" : String(form.get("companyId") ?? ""),
       stage: String(form.get("stage") ?? defaultStageKeyOf(stages)),
       kind,
+      source,
       url: String(form.get("url") ?? ""),
       location: String(form.get("location") ?? ""),
       salaryRange: String(form.get("salaryRange") ?? ""),
@@ -308,6 +317,29 @@ export function OpportunityDialog({
               </div>
             )}
             <div className="space-y-2">
+              <Label htmlFor="source">Origen</Label>
+              <Select
+                value={source}
+                onValueChange={(v) => setSource(String(v ?? ""))}
+                items={[
+                  { value: "", label: "Sin especificar" },
+                  ...SOURCES.map((k) => ({ value: k, label: sourceLabels[k] })),
+                ]}
+              >
+                <SelectTrigger id="source" className="w-full" data-testid="opp-source">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Sin especificar</SelectItem>
+                  {SOURCES.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {sourceLabels[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="url">
                 {isOwn
                   ? "Link del proyecto"
@@ -321,6 +353,11 @@ export function OpportunityDialog({
                 type="text"
                 inputMode="url"
                 defaultValue={opportunity?.url ?? ""}
+                onChange={(e) => {
+                  const parsed = parseJobUrl(e.target.value);
+                  setDetected(parsed);
+                  if (parsed) setSource(parsed.source);
+                }}
                 placeholder={
                   isOwn
                     ? "repo, sitio, documento..."
@@ -329,6 +366,14 @@ export function OpportunityDialog({
                       : "sitio o propuesta..."
                 }
               />
+              {detected ? (
+                <p className="text-xs text-muted-foreground" data-testid="opp-source-detected">
+                  Detectado: {sourceLabels[detected.source]}
+                  {detected.externalId
+                    ? ` · aviso ${detected.externalId}`
+                    : " (sin id de aviso en el link)"}
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="appliedAt">
