@@ -123,7 +123,13 @@ function OpportunityCard({
   );
 }
 
-function DraggableCard({ opportunity }: { opportunity: KanbanOpportunity }) {
+function DraggableCard({
+  opportunity,
+  stageLabel,
+}: {
+  opportunity: KanbanOpportunity;
+  stageLabel: string;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: opportunity.id,
   });
@@ -133,6 +139,17 @@ function DraggableCard({ opportunity }: { opportunity: KanbanOpportunity }) {
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      // Nombre accesible corto y estable (auditoría P2 #11): sin esto, el
+      // "button" de dnd-kit se nombraba con TODO el texto de la card.
+      aria-label={[
+        opportunity.title,
+        stageLabel,
+        opportunity.company?.name,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      data-testid="opportunity-card"
+      data-opportunity-id={opportunity.id}
       className={cn(
         // `active:` da feedback táctil inmediato mientras se mantiene apretado
         // durante los 2s previos a que arranque el arrastre.
@@ -159,6 +176,7 @@ function Column({
   return (
     <div
       ref={setNodeRef}
+      data-testid={`kanban-column-${stage}`}
       className={cn(
         "halftone flex min-h-48 w-60 shrink-0 flex-col gap-2 rounded-lg border-[3px] border-ink bg-panelw/60 p-3 transition-colors md:w-auto md:flex-1",
         isOver && "bg-komic/40"
@@ -174,7 +192,7 @@ function Column({
       </div>
       <div className="flex flex-1 flex-col gap-2">
         {opportunities.map((opp) => (
-          <DraggableCard key={opp.id} opportunity={opp} />
+          <DraggableCard key={opp.id} opportunity={opp} stageLabel={label} />
         ))}
         {opportunities.length === 0 ? (
           <p className="px-1 py-4 text-center font-hand text-sm text-muted-foreground">

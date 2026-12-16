@@ -59,3 +59,38 @@ for (const path of PAGES) {
     ).toEqual([]);
   });
 }
+
+// Auditoría P2 #11: el modal "Nueva oportunidad" escaneado ABIERTO (los scans de
+// arriba lo ven cerrado). Antes los combobox (Empresa, Etapa, Prioridad, CV) no
+// tenían nombre accesible: un asistente IA los veía como `combobox` a secas.
+test("el modal de nueva oportunidad no tiene violaciones y sus combobox tienen nombre", async ({ page }) => {
+  await page.goto("/oportunidades");
+  const trigger = page.getByRole("button", { name: /Nueva oportunidad/i }).first();
+  const dialog = page.getByRole("dialog").filter({ visible: true });
+  await expect(async () => {
+    if ((await dialog.count()) === 0) await trigger.click();
+    await expect(dialog).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
+
+  for (const name of ["Empresa", "Etapa", "Prioridad", "Origen", "Versión de CV"]) {
+    await expect(dialog.getByRole("combobox", { name })).toBeVisible();
+  }
+
+  const { violations } = await new AxeBuilder({ page })
+    .include('[role="dialog"]')
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const unexpected = violations.filter((v) => !ALLOWED_RULES.has(v.id));
+  expect(
+    unexpected,
+    `Inesperadas en el modal: ${unexpected.map((v) => `${v.impact}:${v.id}`).join(", ")}`
+  ).toEqual([]);
+});
+
+test("las cards del kanban se nombran con título · etapa · empresa", async ({ page }) => {
+  await page.goto("/oportunidades");
+  const card = page.getByRole("button", { name: "Backend en Acme · Aplicada · Acme SA" });
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("data-testid", "opportunity-card");
+  await expect(card).toHaveAttribute("data-opportunity-id", "op1");
+});

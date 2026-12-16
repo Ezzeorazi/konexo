@@ -166,11 +166,16 @@ export function OpportunityDialog({
               : `Cargá ${vocab.oppSingular} y empezá a moverlo por el embudo.`}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4"
+          data-testid="opportunity-form"
+        >
           <div className="space-y-2">
             <Label htmlFor="title">Título *</Label>
             <Input
               id="title"
+              data-testid="opp-title"
               name="title"
               required
               defaultValue={opportunity?.title ?? ""}
@@ -183,7 +188,7 @@ export function OpportunityDialog({
           </div>
           {vocab.hasDelivery ? (
             <div className="space-y-2">
-              <Label>Tipo de proyecto</Label>
+              <Label htmlFor="kind">Tipo de proyecto</Label>
               <Select
                 value={kind}
                 onValueChange={(v) => setKind(String(v ?? "client"))}
@@ -192,7 +197,7 @@ export function OpportunityDialog({
                   label: projectKindLabels[k],
                 }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="kind" className="w-full" data-testid="opp-kind">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -213,7 +218,7 @@ export function OpportunityDialog({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isOwn ? (
               <div className="space-y-2">
-                <Label>{companyLabel}</Label>
+                <Label htmlFor="companyId">{companyLabel}</Label>
                 <Select
                   name="companyId"
                   defaultValue={opportunity?.companyId ?? defaultCompanyId ?? ""}
@@ -222,7 +227,7 @@ export function OpportunityDialog({
                     ...companies.map((c) => ({ value: c.id, label: c.name })),
                   ]}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="companyId" className="w-full" data-testid="opp-company">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -239,7 +244,7 @@ export function OpportunityDialog({
               </div>
             ) : null}
             <div className="space-y-2">
-              <Label>Etapa</Label>
+              <Label htmlFor="stage">Etapa</Label>
               <Select
                 name="stage"
                 defaultValue={opportunity?.stage ?? defaultStageKeyOf(stages)}
@@ -248,7 +253,7 @@ export function OpportunityDialog({
                   label: s.label,
                 }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="stage" className="w-full" data-testid="opp-stage">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -261,7 +266,7 @@ export function OpportunityDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Prioridad</Label>
+              <Label htmlFor="priority">Prioridad</Label>
               <Select
                 name="priority"
                 defaultValue={opportunity?.priority ?? "MEDIUM"}
@@ -270,7 +275,7 @@ export function OpportunityDialog({
                   label: priorityLabels[p],
                 }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="priority" className="w-full" data-testid="opp-priority">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -286,6 +291,7 @@ export function OpportunityDialog({
               <Label htmlFor="location">Ubicación</Label>
               <Input
                 id="location"
+                data-testid="opp-location"
                 name="location"
                 defaultValue={opportunity?.location ?? ""}
                 placeholder="Ej.: Remoto"
@@ -298,6 +304,7 @@ export function OpportunityDialog({
                   <Label htmlFor="value">{vocab.valueLabel}</Label>
                   <Input
                     id="value"
+                data-testid="opp-value"
                     name="value"
                     inputMode="decimal"
                     defaultValue={opportunity?.value?.toString() ?? ""}
@@ -310,6 +317,7 @@ export function OpportunityDialog({
                 <Label htmlFor="salaryRange">{vocab.valueLabel}</Label>
                 <Input
                   id="salaryRange"
+                data-testid="opp-salaryRange"
                   name="salaryRange"
                   defaultValue={opportunity?.salaryRange ?? ""}
                   placeholder={vocab.valuePlaceholder}
@@ -349,6 +357,7 @@ export function OpportunityDialog({
               </Label>
               <Input
                 id="url"
+                data-testid="opp-url"
                 name="url"
                 type="text"
                 inputMode="url"
@@ -381,6 +390,7 @@ export function OpportunityDialog({
               </Label>
               <Input
                 id="appliedAt"
+                data-testid="opp-appliedAt"
                 name="appliedAt"
                 type="date"
                 defaultValue={toDateInputValue(opportunity?.appliedAt, timeZone)}
@@ -390,6 +400,7 @@ export function OpportunityDialog({
               <Label htmlFor="nextFollowUpAt">Próximo follow-up</Label>
               <Input
                 id="nextFollowUpAt"
+                data-testid="opp-nextFollowUpAt"
                 name="nextFollowUpAt"
                 type="datetime-local"
                 defaultValue={toDateTimeInputValue(opportunity?.nextFollowUpAt, timeZone)}
@@ -398,7 +409,7 @@ export function OpportunityDialog({
           </div>
           {vocab.usesCv ? (
           <div className="space-y-2">
-            <Label>Versión de CV</Label>
+            <Label htmlFor="cvVersionId">Versión de CV</Label>
             {creatingCv ? (
               <div className="flex gap-2">
                 <Input
@@ -437,7 +448,7 @@ export function OpportunityDialog({
                     })),
                   ]}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="cvVersionId" className="w-full" data-testid="opp-cv">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -469,6 +480,7 @@ export function OpportunityDialog({
             </Label>
             <Textarea
               id="jobDescription"
+              data-testid="opp-jobDescription"
               name="jobDescription"
               rows={4}
               defaultValue={opportunity?.jobDescription ?? ""}
@@ -483,6 +495,7 @@ export function OpportunityDialog({
             <Label htmlFor="notes">Notas</Label>
             <Textarea
               id="notes"
+              data-testid="opp-notes"
               name="notes"
               rows={3}
               defaultValue={opportunity?.notes ?? ""}

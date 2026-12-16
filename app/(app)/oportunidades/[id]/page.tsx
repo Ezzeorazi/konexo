@@ -76,15 +76,22 @@ const strengthOrder: Record<RelationshipStrength, number> = {
 };
 
 // Fila etiqueta/control de la card "Datos".
+// `field` = clave estable del campo para `data-testid` (auditoría P2 #11): el
+// texto del label cambia según el modo, el selector no.
 function FieldRow({
   label,
+  field,
   children,
 }: {
   label: string;
+  field: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div
+      className="flex items-center justify-between gap-4"
+      data-testid={`opp-field-${field}`}
+    >
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 text-right">{children}</span>
     </div>
@@ -166,7 +173,10 @@ export default async function OportunidadDetailPage({
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex flex-wrap items-center gap-3"
+              data-testid="opp-field-title"
+            >
               <EditableText
                 value={opportunity.title}
                 required
@@ -275,7 +285,7 @@ export default async function OportunidadDetailPage({
                         follow-up es un recordatorio personal de cuándo retomar. */}
                     {isOwn ? "PRÓXIMO PENDIENTE" : "PRÓXIMA REUNIÓN / FOLLOW-UP"}
                   </p>
-                  <div className="text-lg font-medium">
+                  <div className="text-lg font-medium" data-testid="opp-field-nextFollowUpAt">
                     <EditableText
                       value={toDateTimeInputValue(followUp, timeZone)}
                       display={followUp ? formatDateTime(followUp, timeZone) : undefined}
@@ -356,7 +366,7 @@ export default async function OportunidadDetailPage({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <FieldRow label="Etapa">
+              <FieldRow label="Etapa" field="stage">
                 <OppStageSelect
                   id={opportunity.id}
                   value={opportunity.stage}
@@ -364,14 +374,14 @@ export default async function OportunidadDetailPage({
                   stages={stages}
                 />
               </FieldRow>
-              <FieldRow label="Prioridad">
+              <FieldRow label="Prioridad" field="priority">
                 <OppPrioritySelect
                   id={opportunity.id}
                   value={opportunity.priority}
                 />
               </FieldRow>
               {vocab.hasDelivery ? (
-                <FieldRow label="Tipo de proyecto">
+                <FieldRow label="Tipo de proyecto" field="kind">
                   <EditableSelect
                     value={opportunity.kind ?? "client"}
                     ariaLabel="Cambiar tipo de proyecto"
@@ -388,7 +398,7 @@ export default async function OportunidadDetailPage({
                 </FieldRow>
               ) : null}
               {vocab.hasDelivery ? (
-                <FieldRow label="Apariencia">
+                <FieldRow label="Apariencia" field="appearance">
                   <ProjectAppearance
                     opportunityId={opportunity.id}
                     accentColor={opportunity.accentColor}
@@ -397,7 +407,7 @@ export default async function OportunidadDetailPage({
                 </FieldRow>
               ) : null}
               {!isOwn ? (
-              <FieldRow label={vocab.hasDelivery ? vocab.companySingular : "Empresa"}>
+              <FieldRow label={vocab.hasDelivery ? vocab.companySingular : "Empresa"} field="companyId">
                 <EditableSelect
                   value={opportunity.companyId ?? ""}
                   ariaLabel="Cambiar empresa"
@@ -411,7 +421,7 @@ export default async function OportunidadDetailPage({
                 />
               </FieldRow>
               ) : null}
-              <FieldRow label="Ubicación">
+              <FieldRow label="Ubicación" field="location">
                 <EditableText
                   value={opportunity.location ?? ""}
                   placeholder="Ej.: Remoto"
@@ -426,7 +436,7 @@ export default async function OportunidadDetailPage({
               {vocab.hasValue ? (
                 // Un proyecto propio no tiene monto a cobrar.
                 isOwn ? null : (
-                <FieldRow label={vocab.valueLabel}>
+                <FieldRow label={vocab.valueLabel} field="value">
                   <EditableText
                     value={opportunity.value?.toString() ?? ""}
                     display={
@@ -447,7 +457,7 @@ export default async function OportunidadDetailPage({
                 </FieldRow>
                 )
               ) : (
-                <FieldRow label={vocab.valueLabel}>
+                <FieldRow label={vocab.valueLabel} field="salaryRange">
                   <EditableText
                     value={opportunity.salaryRange ?? ""}
                     placeholder={vocab.valuePlaceholder}
@@ -460,7 +470,7 @@ export default async function OportunidadDetailPage({
                   />
                 </FieldRow>
               )}
-              <FieldRow label="Origen">
+              <FieldRow label="Origen" field="source">
                 <EditableSelect
                   value={opportunity.source ?? ""}
                   ariaLabel="Cambiar origen"
@@ -476,7 +486,7 @@ export default async function OportunidadDetailPage({
                   )}
                 />
               </FieldRow>
-              <FieldRow label="Link">
+              <FieldRow label="Link" field="url">
                 <EditableText
                   value={opportunity.url ?? ""}
                   type="url"
@@ -492,7 +502,7 @@ export default async function OportunidadDetailPage({
                   )}
                 />
               </FieldRow>
-              <FieldRow label={vocab.firstDateLabel}>
+              <FieldRow label={vocab.firstDateLabel} field="appliedAt">
                 <EditableText
                   value={toDateInputValue(opportunity.appliedAt, timeZone)}
                   display={
@@ -510,7 +520,7 @@ export default async function OportunidadDetailPage({
                 />
               </FieldRow>
               {vocab.usesCv ? (
-                <FieldRow label="Versión de CV">
+                <FieldRow label="Versión de CV" field="cvVersionId">
                   <span className="inline-flex items-center gap-1">
                     {opportunity.cvVersion ? (
                       <FileText className="size-3.5 text-muted-foreground" />
