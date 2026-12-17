@@ -1,3 +1,9 @@
+import { APICallError, generateText, type LanguageModel } from "ai";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
+import { createGroq } from "@ai-sdk/groq";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getSettingsMap } from "@/lib/settings";
 import { currentUserId } from "@/lib/auth";
 import { consumeAiQuota } from "@/lib/ai-usage";
@@ -144,201 +150,108 @@ export async function generateAiChat({
     }
   }
 
+  const model = languageModelFor(config);
+  if ("error" in model) return { ok: false, error: model.error };
+
   try {
-    switch (config.provider) {
-      case "groq":
-        return await callOpenAiCompatible(
-          config,
-          system,
-          messages,
-          "Groq",
-          "https://api.groq.com/openai/v1/chat/completions"
-        );
-      case "ollama":
-        return await callOllama(config, system, messages);
-      case "anthropic":
-        return await callAnthropic(config, system, messages);
-      case "openai":
-        return await callOpenAiCompatible(
-          config,
-          system,
-          messages,
-          "OpenAI",
-          "https://api.openai.com/v1/chat/completions"
-        );
-      case "google":
-        return await callGoogle(config, system, messages);
-      default:
-        return {
-          ok: false,
-          error: `Proveedor de IA desconocido: ${config.provider}.`,
-        };
-    }
-  } catch (err) {
-    if (config.provider === "ollama" && err instanceof TypeError) {
-      return {
-        ok: false,
-        error: `No pude conectar con Ollama en ${config.baseUrl}. ¿Está corriendo? Abrí la app de Ollama o ejecutá \`ollama serve\` en una terminal.`,
-      };
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `Error al llamar a la IA: ${message}` };
-  }
-}
-
-async function callOllama(
-  config: AiConfig,
-  system: string,
-  messages: ChatMessage[]
-): Promise<AiResult> {
-  const res = await fetch(`${config.baseUrl.replace(/\/$/, "")}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: config.model,
-      stream: false,
-      messages: [{ role: "system", content: system }, ...messages],
-    }),
-  });
-  if (res.status === 404) {
-    return {
-      ok: false,
-      error: `Ollama no encontró el modelo "${config.model}". Descargalo con \`ollama pull ${config.model}\` o cambiá el modelo en Configuración.`,
-    };
-  }
-  if (!res.ok) {
-    return { ok: false, error: `Ollama respondió ${res.status}: ${await res.text()}` };
-  }
-  const data = (await res.json()) as { message?: { content?: string } };
-  const text = data.message?.content?.trim();
-  if (!text) return { ok: false, error: "Ollama devolvió una respuesta vacía." };
-  return { ok: true, text };
-}
-
-async function callAnthropic(
-  config: AiConfig,
-  system: string,
-  messages: ChatMessage[]
-): Promise<AiResult> {
-  if (!config.apiKey) return missingKeyError("Anthropic");
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": config.apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: config.model,
-      max_tokens: 4096,
-      system,
+    const result = await generateText({
+      model: model.model,
+      instructions: system,
       messages,
-    }),
-  });
-  if (!res.ok) {
-    return { ok: false, error: `Anthropic respondió ${res.status}: ${await res.text()}` };
+      // Hoy no reintentamos: cada llamada cuenta en la cuota diaria y un 4xx
+      // (key inválida, modelo dado de baja) no se arregla reintentando.
+      maxRetries: 0,
+      // Anthropic exige un tope explícito; mantenemos el de antes.
+      ...(config.provider === "anthropic" ? { maxOutputTokens: 4096 } : {}),
+    });
+    const text = result.text.trim();
+    if (!text) {
+      return { ok: false, error: `${providerLabel(config.provider)} devolvió una respuesta vacía.` };
+    }
+    return { ok: true, text };
+  } catch (err) {
+    return { ok: false, error: describeAiError(err, config) };
   }
-  const data = (await res.json()) as {
-    content?: { type: string; text?: string }[];
-  };
-  const text = data.content
-    ?.filter((b) => b.type === "text")
-    .map((b) => b.text ?? "")
-    .join("")
-    .trim();
-  if (!text) return { ok: false, error: "Anthropic devolvió una respuesta vacía." };
-  return { ok: true, text };
 }
 
-async function callOpenAiCompatible(
-  config: AiConfig,
-  system: string,
-  messages: ChatMessage[],
-  providerName: string,
-  endpoint: string
-): Promise<AiResult> {
-  if (!config.apiKey) return missingKeyError(providerName);
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.model,
-      messages: [{ role: "system", content: system }, ...messages],
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    // Modelo dado de baja o mal escrito: decir qué hacer, no el JSON crudo.
-    if (res.status === 404 && body.includes("model_not_found")) {
-      const suggestion = DEFAULT_MODELS[config.provider];
+const PROVIDER_LABELS: Record<string, string> = {
+  groq: "Groq",
+  ollama: "Ollama",
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google",
+};
+
+function providerLabel(provider: string) {
+  return PROVIDER_LABELS[provider] ?? provider;
+}
+
+/**
+ * Modelo del AI SDK para la config del usuario. Ollama no tiene proveedor
+ * oficial: usamos su API compatible con OpenAI (`/v1`). OpenAI va por
+ * Chat Completions (`.chat`), igual que antes de migrar al SDK.
+ */
+export function languageModelFor(
+  config: AiConfig
+): { model: LanguageModel } | { error: string } {
+  const { provider, apiKey, model } = config;
+  if (!PROVIDER_LABELS[provider]) {
+    return { error: `Proveedor de IA desconocido: ${provider}.` };
+  }
+  if (provider !== "ollama" && !apiKey) return { error: missingKeyError(providerLabel(provider)) };
+  switch (provider) {
+    case "groq":
+      return { model: createGroq({ apiKey })(model) };
+    case "openai":
+      return { model: createOpenAI({ apiKey }).chat(model) };
+    case "anthropic":
+      return { model: createAnthropic({ apiKey })(model) };
+    case "google":
+      return { model: createGoogle({ apiKey })(model) };
+    default:
       return {
-        ok: false,
-        error:
-          `${providerName} ya no ofrece el modelo "${config.model}". ` +
-          `Cambialo en Configuración → IA` +
-          (suggestion && suggestion !== config.model
-            ? ` (recomendado: ${suggestion}).`
-            : "."),
+        model: createOpenAICompatible({
+          name: "ollama",
+          baseURL: `${config.baseUrl.replace(/\/$/, "")}/v1`,
+        })(model),
       };
-    }
-    return {
-      ok: false,
-      error: `${providerName} respondió ${res.status}: ${body}`,
-    };
   }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const text = data.choices?.[0]?.message?.content?.trim();
-  if (!text) {
-    return { ok: false, error: `${providerName} devolvió una respuesta vacía.` };
-  }
-  return { ok: true, text };
 }
 
-async function callGoogle(
-  config: AiConfig,
-  system: string,
-  messages: ChatMessage[]
-): Promise<AiResult> {
-  if (!config.apiKey) return missingKeyError("Google");
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": config.apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: messages.map((m) => ({
-          role: m.role === "assistant" ? "model" : "user",
-          parts: [{ text: m.content }],
-        })),
-      }),
+/** Traduce un error del proveedor a un mensaje en español que diga qué hacer. */
+export function describeAiError(err: unknown, config: AiConfig): string {
+  const name = providerLabel(config.provider);
+  const apiError = APICallError.isInstance(err) ? err : null;
+  const status = apiError?.statusCode;
+  const body = apiError?.responseBody ?? "";
+
+  if (config.provider === "ollama") {
+    if (status === 404) {
+      return `Ollama no encontró el modelo "${config.model}". Descargalo con \`ollama pull ${config.model}\` o cambiá el modelo en Configuración.`;
     }
-  );
-  if (!res.ok) {
-    return { ok: false, error: `Google respondió ${res.status}: ${await res.text()}` };
+    // Sin status = no hubo respuesta HTTP: Ollama no está corriendo.
+    if ((apiError && status == null) || err instanceof TypeError) {
+      return `No pude conectar con Ollama en ${config.baseUrl}. ¿Está corriendo? Abrí la app de Ollama o ejecutá \`ollama serve\` en una terminal.`;
+    }
   }
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
-  const text = data.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? "")
-    .join("")
-    .trim();
-  if (!text) return { ok: false, error: "Google devolvió una respuesta vacía." };
-  return { ok: true, text };
+  // Modelo dado de baja o mal escrito: decir qué hacer, no el JSON crudo.
+  if (status === 404 && body.includes("model_not_found")) {
+    const suggestion = DEFAULT_MODELS[config.provider];
+    return (
+      `${name} ya no ofrece el modelo "${config.model}". ` +
+      `Cambialo en Configuración → IA` +
+      (suggestion && suggestion !== config.model ? ` (recomendado: ${suggestion}).` : ".")
+    );
+  }
+  // 2xx que no se pudo leer (formato inesperado del proveedor).
+  if (status != null && status < 300) {
+    return `${name} devolvió una respuesta inesperada. Probá de nuevo o cambiá el modelo en Configuración → IA.`;
+  }
+  if (status != null) return `${name} respondió ${status}: ${body}`;
+  const message = err instanceof Error ? err.message : String(err);
+  return `Error al llamar a la IA: ${message}`;
 }
 
-function missingKeyError(provider: string): AiResult {
-  return {
-    ok: false,
-    error: `Falta la API key de ${provider}. Cargala en Configuración (la de Groq es gratis en console.groq.com).`,
-  };
+function missingKeyError(provider: string): string {
+  return `Falta la API key de ${provider}. Cargala en Configuración (la de Groq es gratis en console.groq.com).`;
 }

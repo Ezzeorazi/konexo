@@ -2,6 +2,9 @@
   "name": "konexo",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -19,6 +22,11 @@
     "db:backup": "node scripts/backup.mjs"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.122",
+    "@ai-sdk/google": "^4.0.143",
+    "@ai-sdk/groq": "^4.0.97",
+    "@ai-sdk/openai": "^4.0.137",
+    "@ai-sdk/openai-compatible": "^3.0.107",
     "@base-ui/react": "^1.5.0",
     "@clerk/nextjs": "^7.5.8",
     "@date-fns/tz": "^1.4.1",
@@ -30,6 +38,7 @@
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "@types/mdx": "^2.0.14",
+    "ai": "^7.1.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
