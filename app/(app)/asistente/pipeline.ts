@@ -355,8 +355,32 @@ export async function gatherPipeline(): Promise<PipelineData> {
   };
 }
 
+/** Cómo está organizado Konexo, para que la IA entienda los datos que consulta. */
+export const DATA_MODEL_PROMPT = [
+  "MODELO DE DATOS DE KONEXO:",
+  "- Modo: \"Búsqueda laboral\" (empleo) o el modo freelance (\"Tu negocio\" o el nombre que le puso el usuario). Cada empresa, oportunidad y contacto pertenece a un modo.",
+  "- Empresa (en freelance: cliente): una organización. Agrupa oportunidades y contactos.",
+  "- Oportunidad (en empleo: una postulación; en freelance: un proyecto): puede pertenecer a una empresa. Está en una etapa del embudo, y cada etapa es de tipo abierta, ganada o perdida. Puede tener monto, prioridad, origen (Indeed, LinkedIn, Upwork, referido…), un follow-up (próximo recordatorio con fecha y hora), la descripción del aviso, una evaluación de fit (0-100), tareas y un resultado final. En freelance puede ser PROPIO (del usuario) o DE CLIENTE.",
+  "- Contacto: una persona, opcionalmente de una empresa, con fuerza de vínculo (frío, tibio, fuerte) y follow-up.",
+  "- Actividad (touchpoints): lo que pasó (email, LinkedIn, llamada, reunión, pedido de referido, nota), ligado a un contacto y/o a una oportunidad. Idea y Avance son notas internas de un proyecto.",
+  "- Papelera: lo que se borra queda 30 días en la página Papelera y se puede restaurar.",
+].join("\n");
+
+/** Reglas para usar las herramientas de consulta (solo si el proveedor las soporta). */
+export const READ_TOOLS_PROMPT = [
+  "HERRAMIENTAS DE CONSULTA:",
+  "- Tenés herramientas para consultar TODA la base del usuario. El resumen de abajo es parcial (solo oportunidades abiertas y los contactos más recientes): para cualquier otra cosa (empresas, oportunidades cerradas, detalles, historial, conteos) consultá con las herramientas ANTES de responder. Nunca digas que algo no existe ni lo cuentes sin haberlo buscado.",
+  "- Las búsquedas consultan el modo activo; si el usuario pregunta en general o no encontrás algo, buscá con modo \"todos\".",
+  "- Para contar usá el campo `total` del resultado (puede haber más que los que se muestran).",
+  "- Los ids son internos: usalos para pedir detalles, pero no se los muestres al usuario.",
+].join("\n");
+
+/** Hoy el asistente no puede modificar datos: que no prometa hacerlo. */
+export const READ_ONLY_PROMPT =
+  "SOLO LECTURA: no podés crear, editar ni borrar nada en Konexo. Si te lo piden, decilo claramente y explicá cómo hacerlo en la app (por ejemplo: Empresas → abrir la empresa → Eliminar; lo eliminado va a la Papelera por 30 días). Nunca digas que hiciste o que vas a hacer un cambio.";
+
 /** Arma el system prompt del asistente conversacional desde la foto del pipeline. */
-export function buildChatSystemPrompt(data: PipelineData): string {
+export function buildChatSystemPrompt(data: PipelineData, toolsEnabled = false): string {
   const { vocab, stages } = data;
   const oppLines = data.opportunities.map((o) => {
     const typeTag = vocab.hasDelivery
@@ -431,9 +455,17 @@ export function buildChatSystemPrompt(data: PipelineData): string {
     "Cuando tenga sentido, recomendá acciones concretas: empezá por los follow-ups vencidos, después lo que esté trabado, y aprovechá el forecast para priorizar por monto.",
     "Respondé en español, en texto plano sin Markdown (la interfaz no lo renderiza). Sé concreto y breve; cuando SÍ redactes un mensaje, entregalo listo para copiar y pegar.",
     "Usá el contexto real cuando sea relevante, pero no lo recites entero ni inventes datos que no estén. Si te falta info para una recomendación, pedila.",
-    "El contexto de datos que te paso abajo es del momento exacto de ESTE mensaje: siempre más nuevo que cualquier cosa dicha antes en la charla. El usuario puede haber movido, cerrado o creado oportunidades entre un mensaje y otro. Si algo del historial de la conversación contradice esos datos (una etapa, una oportunidad que ya no aparece, etc.), priorizá SIEMPRE los datos de abajo. La lista de oportunidades solo incluye las abiertas: si el usuario nombra una que no está ahí, puede haberse cerrado o cambiado de nombre — decilo así, no inventes en qué etapa está ni mezcles otra oportunidad.",
+    "El contexto de datos que te paso abajo es del momento exacto de ESTE mensaje: siempre más nuevo que cualquier cosa dicha antes en la charla. El usuario puede haber movido, cerrado o creado oportunidades entre un mensaje y otro. Si algo del historial de la conversación contradice esos datos (una etapa, una oportunidad que ya no aparece, etc.), priorizá SIEMPRE los datos de abajo.",
+    toolsEnabled
+      ? "La lista de oportunidades de abajo solo incluye las abiertas: si el usuario nombra una que no está ahí, buscala con las herramientas antes de responder."
+      : "La lista de oportunidades solo incluye las abiertas y no ves la lista de empresas: si el usuario nombra algo que no está ahí, decí que no lo ves desde acá — no inventes en qué etapa está ni mezcles otra oportunidad.",
     "Cuando redactes mensajes, respetá el estilo del usuario y firmá con sus datos si los tenés (te los paso en su perfil).",
     ...deliveryRules,
+    "",
+    DATA_MODEL_PROMPT,
+    "",
+    ...(toolsEnabled ? [READ_TOOLS_PROMPT, ""] : []),
+    READ_ONLY_PROMPT,
     "",
     INJECTION_GUARD,
     profilePromptBlock(data.profile),

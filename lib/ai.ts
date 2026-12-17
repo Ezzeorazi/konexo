@@ -1,4 +1,4 @@
-import { APICallError, generateText, type LanguageModel } from "ai";
+import { APICallError, generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
@@ -116,14 +116,28 @@ export async function generateAiText({
   });
 }
 
+/** Ollama corre modelos locales chicos que no manejan bien herramientas. */
+export function supportsTools(provider: string) {
+  return provider !== "ollama";
+}
+
+/** Tope de pasos (llamadas al modelo) por pedido cuando hay herramientas. */
+export const MAX_TOOL_STEPS = 8;
+
+class QuotaExceeded extends Error {}
+
 export async function generateAiChat({
   system,
   messages,
   surface,
+  tools,
 }: {
-  system: string;
+  /** Puede depender de si el proveedor tiene herramientas disponibles. */
+  system: string | ((toolsEnabled: boolean) => string);
   messages: ChatMessage[];
   surface: AiSurface;
+  /** Herramientas que la IA puede invocar (se ignoran si el proveedor no las soporta). */
+  tools?: ToolSet;
 }): Promise<AiResult> {
   const config = await getAiConfig();
   const userId = await currentUserId();
@@ -153,11 +167,29 @@ export async function generateAiChat({
   const model = languageModelFor(config);
   if ("error" in model) return { ok: false, error: model.error };
 
+  const activeTools = tools && supportsTools(config.provider) ? tools : undefined;
+  const instructions = typeof system === "function" ? system(Boolean(activeTools)) : system;
+
   try {
     const result = await generateText({
       model: model.model,
-      instructions: system,
+      instructions,
       messages,
+      ...(activeTools
+        ? {
+            tools: activeTools,
+            stopWhen: isStepCount(MAX_TOOL_STEPS),
+            // Cada paso extra es otra llamada al proveedor: cuenta en la cuota
+            // compartida igual que la primera (que ya se descontó arriba).
+            prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
+              if (stepNumber > 0 && config.usingServerKey) {
+                const quota = await consumeAiQuota(userId);
+                if (!quota.ok) throw new QuotaExceeded(quota.error);
+              }
+              return undefined;
+            },
+          }
+        : {}),
       // Hoy no reintentamos: cada llamada cuenta en la cuota diaria y un 4xx
       // (key inválida, modelo dado de baja) no se arregla reintentando.
       maxRetries: 0,
@@ -165,11 +197,18 @@ export async function generateAiChat({
       ...(config.provider === "anthropic" ? { maxOutputTokens: 4096 } : {}),
     });
     const text = result.text.trim();
+    if (!text && activeTools && result.stoppedBy === "stop-condition") {
+      return {
+        ok: false,
+        error: "Necesité demasiados pasos para responder. Probá con una pregunta más concreta.",
+      };
+    }
     if (!text) {
       return { ok: false, error: `${providerLabel(config.provider)} devolvió una respuesta vacía.` };
     }
     return { ok: true, text };
   } catch (err) {
+    if (err instanceof QuotaExceeded) return { ok: false, error: err.message };
     return { ok: false, error: describeAiError(err, config) };
   }
 }
