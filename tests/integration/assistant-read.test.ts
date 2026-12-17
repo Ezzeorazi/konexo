@@ -348,3 +348,55 @@ describe("límite por minuto del proveedor (429)", () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe("presupuesto por pedido (413 de Groq)", () => {
+  it("una charla con una respuesta larga previa no pasa el tope en un solo pedido", async () => {
+    await seedHeavyUser();
+    const longList = Array.from({ length: 120 }, (_, i) => `- Empresa número ${i} SA`).join("\n");
+    const calls = scriptedGroq([
+      completion(
+        {
+          content: null,
+          tool_calls: [
+            { id: "c1", type: "function", function: { name: "buscar_empresas", arguments: "{}" } },
+          ],
+        },
+        "tool_calls"
+      ),
+      completion({ content: "Tenés 60." }, "stop"),
+    ]);
+    const history = [
+      { role: "user" as const, content: "¿Qué empresas no tienen oportunidades?" },
+      { role: "assistant" as const, content: `Estas:\n${longList}` },
+      { role: "user" as const, content: "x".repeat(7000) },
+      { role: "assistant" as const, content: "y".repeat(7000) },
+      { role: "user" as const, content: "¿Cuántas empresas tengo y de qué industrias?" },
+    ];
+    const r = await sendChatMessage(history);
+    expect(r).toEqual({ ok: true, text: "Tenés 60." });
+
+    // Medido como lo haría Groq: el pedido entero (incluye herramientas).
+    for (const c of calls) expect(approxTokens(JSON.stringify(c.body))).toBeLessThan(7600);
+    const sent = calls[0].body.messages as { role: string; content: string }[];
+    // La pregunta actual siempre va, completa.
+    expect(sent.at(-1)?.content).toBe("¿Cuántas empresas tengo y de qué industrias?");
+    // Lo más viejo y pesado quedó afuera.
+    expect(JSON.stringify(sent)).not.toContain("x".repeat(2000));
+  });
+
+  it("si igual queda grande, el 413 se explica en español", async () => {
+    await setSettings([{ key: "aiApiKey", value: "gsk_propia" }]);
+    scriptedGroq([
+      new Response(
+        JSON.stringify({ error: { message: "Request too large", code: "rate_limit_exceeded" } }),
+        { status: 413 }
+      ),
+    ]);
+    const r = await sendChatMessage([{ role: "user", content: "hola" }]);
+    expect(r).toEqual({
+      ok: false,
+      error:
+        "La consulta quedó demasiado grande para el límite de Groq. Probá con una pregunta más concreta o empezá una conversación nueva.",
+    });
+  });
+});

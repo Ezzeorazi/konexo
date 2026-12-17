@@ -1,4 +1,12 @@
-import { APICallError, RetryError, generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
+import {
+  APICallError,
+  RetryError,
+  generateText,
+  isStepCount,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet,
+} from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
@@ -121,6 +129,63 @@ export function supportsTools(provider: string) {
   return provider !== "ollama";
 }
 
+/**
+ * Tope estimado de tokens por pedido. Groq gratis limita 8000 tokens/minuto y
+ * rechaza (413) un pedido que solo ya los supere; dejamos margen porque la
+ * estimación es aproximada. Otros proveedores tienen ventanas mucho mayores.
+ */
+const TOKEN_BUDGETS: Record<string, number> = { groq: 6800 };
+/** Lo que ocupan las definiciones de las herramientas (medido: ≈1400). */
+const TOOLS_RESERVE_TOKENS = 1500;
+/** Lugar reservado para los resultados de las herramientas del loop. */
+const TOOL_RESULTS_RESERVE_TOKENS = 1800;
+/** Un mensaje viejo largo (ej. una lista enorme) se recorta a esto. */
+const MAX_OLD_MESSAGE_CHARS = 1500;
+
+/** Estimación conservadora (≈3.5 caracteres por token en español/JSON). */
+export function approxTokens(text: string) {
+  return Math.ceil(text.length / 3.5);
+}
+
+/**
+ * Deja el historial más reciente que entre en el presupuesto. El último
+ * mensaje (la pregunta actual) siempre va; los anteriores largos se recortan.
+ */
+export function fitHistory(messages: ChatMessage[], budgetTokens: number): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  let used = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const isLast = i === messages.length - 1;
+    const content =
+      !isLast && m.content.length > MAX_OLD_MESSAGE_CHARS
+        ? `${m.content.slice(0, MAX_OLD_MESSAGE_CHARS)}… [recortado]`
+        : m.content;
+    const cost = approxTokens(content);
+    if (!isLast && used + cost > budgetTokens) break;
+    out.unshift({ ...m, content });
+    used += cost;
+  }
+  // Los proveedores esperan que la charla arranque con el usuario.
+  while (out.length > 1 && out[0].role !== "user") out.shift();
+  return out;
+}
+
+/**
+ * Saca mensajes del principio (solo dentro de los primeros `droppable`, que
+ * son la charla previa) hasta que el total entre en el presupuesto.
+ */
+function dropOldHistory(
+  messages: ModelMessage[],
+  droppable: number,
+  budgetTokens: number
+): ModelMessage[] {
+  let start = 0;
+  const size = (from: number) => approxTokens(JSON.stringify(messages.slice(from)));
+  while (start < droppable && size(start) > budgetTokens) start++;
+  return start === 0 ? messages : messages.slice(start);
+}
+
 /** Reintentos ante límites por minuto o errores transitorios del proveedor. */
 const MAX_RETRIES = 2;
 
@@ -173,21 +238,49 @@ export async function generateAiChat({
   const activeTools = tools && supportsTools(config.provider) ? tools : undefined;
   const instructions = typeof system === "function" ? system(Boolean(activeTools)) : system;
 
+  // Presupuesto por pedido (hoy solo Groq): instrucciones + herramientas +
+  // historial + resultados tienen que entrar en un pedido, o el proveedor lo
+  // rechaza con 413 sin importar cuánto se espere.
+  const budget = TOKEN_BUDGETS[config.provider];
+  const fixedTokens = approxTokens(instructions) + (activeTools ? TOOLS_RESERVE_TOKENS : 0);
+  const history = budget
+    ? fitHistory(messages, budget - fixedTokens - (activeTools ? TOOL_RESULTS_RESERVE_TOKENS : 0))
+    : messages;
+
   try {
     const result = await generateText({
       model: model.model,
       instructions,
-      messages,
+      messages: history,
       ...(activeTools
         ? {
             tools: activeTools,
             stopWhen: isStepCount(MAX_TOOL_STEPS),
             // Cada paso extra es otra llamada al proveedor: cuenta en la cuota
             // compartida igual que la primera (que ya se descontó arriba).
-            prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
+            prepareStep: async ({
+              stepNumber,
+              messages: stepMessages,
+              initialMessages,
+            }: {
+              stepNumber: number;
+              messages: ModelMessage[];
+              initialMessages: ModelMessage[];
+            }) => {
               if (stepNumber > 0 && config.usingServerKey) {
                 const quota = await consumeAiQuota(userId);
                 if (!quota.ok) throw new QuotaExceeded(quota.error);
+              }
+              // Si los resultados de herramientas acumulados pasan el
+              // presupuesto, soltamos la charla más vieja (nunca los pares
+              // llamada/resultado del loop, que el proveedor exige completos).
+              if (budget && stepNumber > 0) {
+                const trimmed = dropOldHistory(
+                  stepMessages,
+                  initialMessages.length - 1,
+                  budget - fixedTokens
+                );
+                if (trimmed !== stepMessages) return { messages: trimmed };
               }
               return undefined;
             },
@@ -291,6 +384,12 @@ export function describeAiError(err: unknown, config: AiConfig): string {
     );
   }
   // 2xx que no se pudo leer (formato inesperado del proveedor).
+  if (status === 413) {
+    return (
+      `La consulta quedó demasiado grande para el límite de ${name}. ` +
+      `Probá con una pregunta más concreta o empezá una conversación nueva.`
+    );
+  }
   if (status === 429) {
     return (
       `${name} está al límite de uso por minuto de tu plan y no alcanzó con esperar. ` +

@@ -379,7 +379,7 @@ export const READ_TOOLS_PROMPT = [
 
 /** Hoy el asistente no puede modificar datos: que no prometa hacerlo. */
 export const READ_ONLY_PROMPT =
-  "SOLO LECTURA: no podés crear, editar ni borrar nada en Konexo. Si te lo piden, decilo claramente y explicá cómo hacerlo en la app (por ejemplo: Empresas → abrir la empresa → Eliminar; lo eliminado va a la Papelera por 30 días). Nunca digas que hiciste o que vas a hacer un cambio.";
+  "SOLO LECTURA: no podés crear, editar ni borrar nada en Konexo. Si te lo piden, decilo claramente y explicá cómo hacerlo en la app con estos pasos exactos (no inventes menús ni botones que no estén acá): para borrar una empresa, oportunidad o contacto, abrila desde su lista (Empresas, Oportunidades o Contactos en el menú), tocá el botón \"Eliminar\" de arriba y confirmá; lo eliminado va a la Papelera (en el menú) por 30 días. Para editar, en esa misma pantalla tocá el dato que querés cambiar. Nunca digas que hiciste o que vas a hacer un cambio.";
 
 /** Oportunidades que entran en el índice compacto del prompt cuando hay herramientas. */
 const COMPACT_OPP_LINES = 15;

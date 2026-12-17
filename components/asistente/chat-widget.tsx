@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { sendChatMessage } from "@/app/(app)/asistente/actions";
+import { AssistantText, stripLightMarkdown } from "@/components/asistente/assistant-text";
 import { sendMockInterviewMessage } from "@/app/(app)/oportunidades/interview-actions";
 import {
   MOCK_INTERVIEW_EVENT,
@@ -386,13 +387,13 @@ export function ChatWidget() {
             ) : (
               <div key={i} className="group space-y-1">
                 <p className="max-w-[92%] rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
-                  {m.content}
+                  <AssistantText text={m.content} />
                 </p>
                 <Button
                   variant="ghost"
                   size="xs"
                   className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
-                  onClick={() => handleCopy(m.content)}
+                  onClick={() => handleCopy(stripLightMarkdown(m.content))}
                 >
                   <Copy className="size-3" />
                   Copiar
