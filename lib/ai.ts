@@ -7,6 +7,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai";
+import { z } from "zod";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
@@ -104,8 +105,16 @@ export async function getAiConfig(): Promise<AiConfig> {
   };
 }
 
+/** Resultado de una herramienta ejecutada durante el loop. */
+export type ToolOutput = { toolName: string; output: unknown };
+
 export type AiResult =
-  | { ok: true; text: string }
+  | {
+      ok: true;
+      text: string;
+      /** Solo con herramientas: lo que devolvió cada una (cambios hechos, propuestas). */
+      toolOutputs?: ToolOutput[];
+    }
   | { ok: false; error: string };
 
 export async function generateAiText({
@@ -135,8 +144,23 @@ export function supportsTools(provider: string) {
  * estimación es aproximada. Otros proveedores tienen ventanas mucho mayores.
  */
 const TOKEN_BUDGETS: Record<string, number> = { groq: 6800 };
-/** Lo que ocupan las definiciones de las herramientas (medido: ≈1400). */
-const TOOLS_RESERVE_TOKENS = 1500;
+/**
+ * Lo que ocupan las definiciones de las herramientas en cada pedido: nombre,
+ * descripción y JSON Schema de los parámetros (como los manda el SDK).
+ */
+export function estimateToolsTokens(tools: ToolSet) {
+  let chars = 0;
+  for (const [name, t] of Object.entries(tools)) {
+    let schema = "";
+    try {
+      schema = JSON.stringify(z.toJSONSchema(t.inputSchema as z.ZodType));
+    } catch {
+      schema = "x".repeat(800); // schema que no es Zod: estimación holgada
+    }
+    chars += name.length + (typeof t.description === "string" ? t.description.length : 0) + schema.length + 60;
+  }
+  return approxTokens("x".repeat(chars));
+}
 /** Lugar reservado para los resultados de las herramientas del loop. */
 const TOOL_RESULTS_RESERVE_TOKENS = 1800;
 /** Un mensaje viejo largo (ej. una lista enorme) se recorta a esto. */
@@ -184,6 +208,15 @@ function dropOldHistory(
   const size = (from: number) => approxTokens(JSON.stringify(messages.slice(from)));
   while (start < droppable && size(start) > budgetTokens) start++;
   return start === 0 ? messages : messages.slice(start);
+}
+
+/** ¿El resultado de una herramienta es un cambio hecho o una propuesta? */
+function isWriteOutput(output: unknown) {
+  return (
+    typeof output === "object" &&
+    output !== null &&
+    ("cambio" in output || "propuesta" in output)
+  );
 }
 
 /** Reintentos ante límites por minuto o errores transitorios del proveedor. */
@@ -242,7 +275,7 @@ export async function generateAiChat({
   // historial + resultados tienen que entrar en un pedido, o el proveedor lo
   // rechaza con 413 sin importar cuánto se espere.
   const budget = TOKEN_BUDGETS[config.provider];
-  const fixedTokens = approxTokens(instructions) + (activeTools ? TOOLS_RESERVE_TOKENS : 0);
+  const fixedTokens = approxTokens(instructions) + (activeTools ? estimateToolsTokens(activeTools) : 0);
   const history = budget
     ? fitHistory(messages, budget - fixedTokens - (activeTools ? TOOL_RESULTS_RESERVE_TOKENS : 0))
     : messages;
@@ -296,6 +329,17 @@ export async function generateAiChat({
       ...(config.provider === "anthropic" ? { maxOutputTokens: 4096 } : {}),
     });
     const text = result.text.trim();
+    const toolOutputs: ToolOutput[] | undefined = activeTools
+      ? result.steps.flatMap((st) =>
+          st.toolResults.map((r) => ({ toolName: r.toolName, output: r.output }))
+        )
+      : undefined;
+    // Si una herramienta ya escribió algo, no lo escondemos detrás de un error
+    // aunque el modelo no haya llegado a redactar la respuesta final: el
+    // caller decide cómo mostrarlo.
+    if (!text && toolOutputs?.some((o) => isWriteOutput(o.output))) {
+      return { ok: true, text, toolOutputs };
+    }
     if (!text && activeTools && result.stoppedBy === "stop-condition") {
       return {
         ok: false,
@@ -305,7 +349,7 @@ export async function generateAiChat({
     if (!text) {
       return { ok: false, error: `${providerLabel(config.provider)} devolvió una respuesta vacía.` };
     }
-    return { ok: true, text };
+    return toolOutputs ? { ok: true, text, toolOutputs } : { ok: true, text };
   } catch (err) {
     if (err instanceof QuotaExceeded) return { ok: false, error: err.message };
     return { ok: false, error: describeAiError(err, config) };
@@ -339,7 +383,8 @@ export function languageModelFor(
   if (provider !== "ollama" && !apiKey) return { error: missingKeyError(providerLabel(provider)) };
   switch (provider) {
     case "groq":
-      return { model: createGroq({ apiKey })(model) };
+      // AI_GROQ_BASE_URL solo existe en los E2E (Groq simulado, tests/e2e/ai-mock.mjs).
+      return { model: createGroq({ apiKey, baseURL: process.env.AI_GROQ_BASE_URL || undefined })(model) };
     case "openai":
       return { model: createOpenAI({ apiKey }).chat(model) };
     case "anthropic":

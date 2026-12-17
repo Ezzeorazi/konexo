@@ -22,6 +22,11 @@ const nextEnv: Record<string, string> = {
   // El server corre en UTC como en Vercel, aunque la máquina esté en otra zona:
   // así los E2E reproducen el desfasaje server/navegador (auditoría P0 #1).
   TZ: "UTC",
+  // IA: Groq simulado (tests/e2e/ai-mock.mjs) con la "key del dueño".
+  AI_DEFAULT_PROVIDER: "groq",
+  GROQ_API_KEY: "gsk_e2e",
+  AI_DEFAULT_MODEL: "",
+  AI_GROQ_BASE_URL: "http://127.0.0.1:5436/openai/v1",
 };
 
 export default defineConfig({
@@ -53,6 +58,12 @@ export default defineConfig({
       url: "http://127.0.0.1:5434",
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    {
+      command: "node tests/e2e/ai-mock.mjs",
+      url: "http://127.0.0.1:5436",
+      reuseExistingServer: false,
+      timeout: 30_000,
     },
     {
       command: "npx next dev --port 3100",

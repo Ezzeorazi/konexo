@@ -18,10 +18,7 @@ import {
 } from "@/lib/crm-read";
 import type { Track } from "@/lib/tracks";
 
-const modo = z
-  .enum(["actual", "todos"])
-  .optional()
-  .describe('"actual" (por defecto) = solo el modo activo; "todos" = todos los modos del usuario.');
+const modo = z.enum(["actual", "todos"]).optional().describe('Por defecto "actual" (modo activo).');
 
 const limit = z
   .number()
@@ -29,9 +26,9 @@ const limit = z
   .min(1)
   .max(MAX_LIMIT)
   .optional()
-  .describe(`Máximo de resultados (por defecto 30, hasta ${MAX_LIMIT}).`);
+  .describe("Por defecto 30.");
 
-const id = z.string().min(1).max(64).describe("Id devuelto por una búsqueda.");
+const id = z.string().min(1).max(64);
 
 /** Set de herramientas de lectura para el usuario y modo de esta request. */
 export function readTools(base: { userId: string; track: Track; timeZone: string }): ToolSet {
@@ -65,12 +62,6 @@ export function readTools(base: { userId: string; track: Track; timeZone: string
         }),
     }),
 
-    ver_empresa: tool({
-      description: "Detalle de una empresa: datos, notas, todas sus oportunidades y contactos.",
-      inputSchema: z.object({ id }),
-      execute: (a) => getCompany(detail, a.id),
-    }),
-
     buscar_oportunidades: tool({
       description:
         "Lista oportunidades (en freelance: proyectos) con empresa, etapa, estado, prioridad, monto, origen y follow-up. Por defecto incluye abiertas, ganadas y perdidas.",
@@ -101,13 +92,6 @@ export function readTools(base: { userId: string; track: Track; timeZone: string
         }),
     }),
 
-    ver_oportunidad: tool({
-      description:
-        "Detalle completo de una oportunidad: descripción del aviso, notas, contactos de la empresa, tareas, fit, resultado y su historial de actividad.",
-      inputSchema: z.object({ id }),
-      execute: (a) => getOpportunity(detail, a.id),
-    }),
-
     buscar_contactos: tool({
       description: "Lista contactos con rol, email, empresa, fuerza del vínculo y follow-up.",
       inputSchema: z.object({
@@ -132,10 +116,18 @@ export function readTools(base: { userId: string; track: Track; timeZone: string
         }),
     }),
 
-    ver_contacto: tool({
-      description: "Detalle de un contacto: datos, notas y su historial de interacciones.",
-      inputSchema: z.object({ id }),
-      execute: (a) => getContact(detail, a.id),
+    ver: tool({
+      description:
+        "Detalle completo de una empresa (con sus oportunidades y contactos), una oportunidad (descripción, notas, tareas, contactos, fit, actividad) o un contacto (notas y actividad).",
+      inputSchema: z.object({
+        entidad: z.enum(["empresa", "oportunidad", "contacto"]),
+        id,
+      }),
+      execute: async (a): Promise<object> => {
+        if (a.entidad === "empresa") return getCompany(detail, a.id);
+        if (a.entidad === "oportunidad") return getOpportunity(detail, a.id);
+        return getContact(detail, a.id);
+      },
     }),
 
     actividad_reciente: tool({

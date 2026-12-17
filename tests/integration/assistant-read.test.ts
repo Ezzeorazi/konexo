@@ -186,17 +186,23 @@ describe("chat con herramientas", () => {
     const tools = (calls[0].body.tools as { function: { name: string } }[]).map((t) => t.function.name);
     expect(tools).toEqual([
       "buscar_empresas",
-      "ver_empresa",
       "buscar_oportunidades",
-      "ver_oportunidad",
       "buscar_contactos",
-      "ver_contacto",
+      "ver",
       "actividad_reciente",
+      "guardar_empresa",
+      "guardar_oportunidad",
+      "guardar_contacto",
+      "registrar_actividad",
+      "proponer_eliminacion",
     ]);
+    // Ninguna herramienta borra directo: solo se propone.
+    expect(tools.some((t) => /^(eliminar|borrar)/.test(t))).toBe(false);
     const system = (calls[0].body.messages as { role: string; content: string }[])[0].content;
     expect(system).toContain("MODELO DE DATOS DE KONEXO");
     expect(system).toContain("HERRAMIENTAS DE CONSULTA");
-    expect(system).toContain("SOLO LECTURA");
+    expect(system).toContain("CAMBIOS EN LOS DATOS");
+    expect(system).not.toContain("SOLO LECTURA");
 
     // 2ª llamada: le llegó el resultado real de la base.
     const toolMsg = (calls[1].body.messages as { role: string; content: string }[]).find(
@@ -299,7 +305,8 @@ describe("presupuesto de tokens", () => {
     const first = approxTokens(JSON.stringify(calls[0].body));
     const toolResult = approxTokens(JSON.stringify(calls[1].body)) - first;
     // Antes de compactar: ≈9000 el primero y ≈3200 la búsqueda de empresas.
-    expect(first).toBeLessThan(3800);
+    // Con las herramientas de escritura (fase 4) el piso sube a ≈4350.
+    expect(first).toBeLessThan(4600);
     expect(toolResult).toBeLessThan(1800);
     // El índice compacto no lleva descripciones de avisos ni lista de contactos.
     const system = (calls[0].body.messages as { content: string }[])[0].content;

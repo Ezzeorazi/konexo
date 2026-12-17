@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import { query, resetDb, seedOpportunity } from "./db";
 
 // Fase 4: la card de entrevista abre el simulacro como un MODO del chat. En E2E
-// no hay proveedor de IA, así que verificamos el cableado de la UI y que un
-// error de la IA no rompa nada.
+// la IA es un Groq simulado (tests/e2e/ai-mock.mjs): verificamos el cableado de
+// la UI y que el entrevistador responda dentro del modo.
 test.beforeEach(async () => {
   await resetDb();
 });
@@ -27,8 +27,8 @@ test("el simulacro abre el chat en modo entrevista y al salir vuelve al chat nor
   await expect(page.getByText("Frontend en Acme").last()).toBeVisible();
   await expect(page.getByPlaceholder("Tu respuesta...")).toBeVisible();
 
-  // Sin IA configurada el entrevistador falla: se avisa y el modo sigue usable.
-  await expect(page.locator("[data-sonner-toast]").first()).toBeVisible({ timeout: 20_000 });
+  // El entrevistador (Groq simulado) arranca el simulacro.
+  await expect(page.getByText("Hola, soy el asistente de prueba.")).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Salir" }).click();
   await expect(page.getByText("Simulacro · Técnica")).toHaveCount(0);

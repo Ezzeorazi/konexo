@@ -15,7 +15,18 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { sendChatMessage } from "@/app/(app)/asistente/actions";
+import {
+  confirmAssistantDeletion,
+  sendChatMessage,
+  undoAssistantDeletion,
+} from "@/app/(app)/asistente/actions";
+import {
+  ChangesList,
+  DeletionCard,
+  proposalNotes,
+  type ProposalState,
+  type UiMessage,
+} from "@/components/asistente/assistant-actions";
 import { AssistantText, stripLightMarkdown } from "@/components/asistente/assistant-text";
 import { sendMockInterviewMessage } from "@/app/(app)/oportunidades/interview-actions";
 import {
@@ -35,11 +46,11 @@ const STORAGE_KEY = "konexo-chat-v1";
 
 type Persisted = {
   open: boolean;
-  messages: ChatMessage[];
+  messages: UiMessage[];
   /** Simulacro de entrevista en curso (null = chat normal). */
   mock: MockInterviewTarget | null;
   /** La conversación normal, guardada mientras dura el simulacro. */
-  stash: ChatMessage[];
+  stash: UiMessage[];
 };
 
 const EMPTY: Persisted = { open: false, messages: [], mock: null, stash: [] };
@@ -107,7 +118,7 @@ const SUGGESTIONS = [
 export function ChatWidget() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState("");
   const [pending, startTransition] = useTransition();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -118,7 +129,7 @@ export function ChatWidget() {
   const openRef = useRef(open);
   const messagesRef = useRef(messages);
   const mockRef = useRef(mock);
-  const stashRef = useRef<ChatMessage[]>([]);
+  const stashRef = useRef<UiMessage[]>([]);
   // Mantenemos los espejos sincronizados tras cada commit (no durante el render).
   useEffect(() => {
     openRef.current = open;
@@ -152,7 +163,7 @@ export function ChatWidget() {
   }, []);
 
   // Actualiza mensajes y persiste sincrónicamente (sobrevive a router.refresh).
-  function saveMessages(next: ChatMessage[]) {
+  function saveMessages(next: UiMessage[]) {
     messagesRef.current = next;
     persistNow();
     setMessages(next);
@@ -257,7 +268,7 @@ export function ChatWidget() {
     const content = text.trim();
     if (!content || pending) return;
     const prev = messagesRef.current;
-    const next: ChatMessage[] = [...prev, { role: "user", content }];
+    const next: UiMessage[] = [...prev, { role: "user", content }];
     saveMessages(next);
     setInput("");
     if (mockRef.current) {
@@ -265,9 +276,25 @@ export function ChatWidget() {
       return;
     }
     startTransition(async () => {
-      const result = await sendChatMessage(next);
+      // Al servidor solo va texto; lo que pasó con las tarjetas de borrado va
+      // como nota para que la IA sepa si el usuario confirmó o canceló.
+      const result = await sendChatMessage(
+        next.map((m) => ({ role: m.role, content: m.content + proposalNotes(m) }))
+      );
       if (result.ok) {
-        saveMessages([...next, { role: "assistant", content: result.text }]);
+        saveMessages([
+          ...next,
+          {
+            role: "assistant",
+            content: result.text,
+            ...(result.changes ? { changes: result.changes } : {}),
+            ...(result.proposals
+              ? { proposals: result.proposals.map((p) => ({ ...p, status: "pending" as const })) }
+              : {}),
+          },
+        ]);
+        // La IA creó o editó algo: que la página de atrás lo muestre.
+        if (result.changes?.length) router.refresh();
       } else {
         toast.error(result.error, { duration: 10000 });
         // Devolvemos el texto al input para que no se pierda lo escrito.
@@ -275,6 +302,47 @@ export function ChatWidget() {
         setInput(content);
       }
     });
+  }
+
+  // ===== Tarjetas de borrado propuestas por la IA =====
+  function updateProposal(msgIndex: number, pIndex: number, patch: Partial<ProposalState>) {
+    const next = messagesRef.current.map((m, i) =>
+      i === msgIndex && m.proposals
+        ? { ...m, proposals: m.proposals.map((p, j) => (j === pIndex ? { ...p, ...patch } : p)) }
+        : m
+    );
+    saveMessages(next);
+  }
+
+  async function confirmProposal(msgIndex: number, pIndex: number, p: ProposalState) {
+    const res = await confirmAssistantDeletion({
+      entidad: p.entidad,
+      ids: p.items.map((it) => it.id),
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    updateProposal(msgIndex, pIndex, {
+      status: "done",
+      deleted: res.deleted,
+      failed: res.failed,
+      trashIds: res.trashIds,
+    });
+    toast.success(`${res.deleted} movidos a la Papelera.`);
+    router.refresh();
+  }
+
+  async function undoProposal(msgIndex: number, pIndex: number, p: ProposalState) {
+    const res = await undoAssistantDeletion(p.trashIds ?? []);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    updateProposal(msgIndex, pIndex, { status: "undone" });
+    if (res.errors.length) toast.error(res.errors[0]);
+    else toast.success(`Restaurados ${res.restored}.`);
+    router.refresh();
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -389,6 +457,16 @@ export function ChatWidget() {
                 <p className="max-w-[92%] rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
                   <AssistantText text={m.content} />
                 </p>
+                {m.changes?.length ? <ChangesList changes={m.changes} /> : null}
+                {m.proposals?.map((p, j) => (
+                  <DeletionCard
+                    key={j}
+                    proposal={p}
+                    onConfirm={() => confirmProposal(i, j, p)}
+                    onCancel={() => updateProposal(i, j, { status: "cancelled" })}
+                    onUndo={() => undoProposal(i, j, p)}
+                  />
+                ))}
                 <Button
                   variant="ghost"
                   size="xs"
