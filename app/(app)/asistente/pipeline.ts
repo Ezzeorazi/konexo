@@ -373,21 +373,36 @@ export const READ_TOOLS_PROMPT = [
   "- Las búsquedas consultan el modo activo; si el usuario pregunta en general o no encontrás algo, buscá con modo \"todos\".",
   "- Para contar usá el campo `total` del resultado (puede haber más que los que se muestran).",
   "- Los ids son internos: usalos para pedir detalles, pero no se los muestres al usuario.",
+  "- Para resumir, priorizar o poner al día sobre una oportunidad/proyecto concreto, pedí su detalle (ver_oportunidad: tareas, bitácora, contactos, descripción) antes de responder.",
+  "- Consultá solo lo necesario: cada consulta suma tiempo y consumo.",
 ].join("\n");
 
 /** Hoy el asistente no puede modificar datos: que no prometa hacerlo. */
 export const READ_ONLY_PROMPT =
   "SOLO LECTURA: no podés crear, editar ni borrar nada en Konexo. Si te lo piden, decilo claramente y explicá cómo hacerlo en la app (por ejemplo: Empresas → abrir la empresa → Eliminar; lo eliminado va a la Papelera por 30 días). Nunca digas que hiciste o que vas a hacer un cambio.";
 
+/** Oportunidades que entran en el índice compacto del prompt cuando hay herramientas. */
+const COMPACT_OPP_LINES = 15;
+
 /** Arma el system prompt del asistente conversacional desde la foto del pipeline. */
 export function buildChatSystemPrompt(data: PipelineData, toolsEnabled = false): string {
   const { vocab, stages } = data;
+  const typeTagOf = (o: PipelineOpportunity) =>
+    vocab.hasDelivery ? (o.kind === "own" ? " [PROPIO]" : " [DE CLIENTE]") : "";
+  // Con herramientas la foto es solo un índice liviano: el plan gratis de Groq
+  // deja 8000 tokens/minuto y cada paso del loop reenvía todo el contexto. El
+  // detalle (descripción, contactos, bitácora, tareas) lo pide con ver_oportunidad.
+  const compactOppLines = data.opportunities.slice(0, COMPACT_OPP_LINES).map((o) =>
+    [
+      `- ${o.title}${o.company ? ` (${o.company})` : ""}${typeTagOf(o)}`,
+      o.stageLabel,
+      o.followUp ? `follow-up ${o.followUp}${o.overdue ? " VENCIDO" : ""}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  );
   const oppLines = data.opportunities.map((o) => {
-    const typeTag = vocab.hasDelivery
-      ? o.kind === "own"
-        ? " [PROPIO]"
-        : " [DE CLIENTE]"
-      : "";
+    const typeTag = typeTagOf(o);
     const parts = [
       `- ${o.title}${o.company ? ` (${o.company})` : ""}${typeTag}`,
       `etapa: ${o.stageLabel}`,
@@ -427,11 +442,18 @@ export function buildChatSystemPrompt(data: PipelineData, toolsEnabled = false):
       ? `\nSEÑALES PARA RECOMENDAR:\n- ${data.signals.join("\n- ")}`
       : "",
     "",
-    `${vocab.oppPlural} activas (${oppLines.length}):`,
-    oppLines.length ? oppLines.join("\n") : "(ninguna cargada)",
-    "",
-    `Contactos (${data.contactLines.length} más recientes):`,
-    data.contactLines.length ? data.contactLines.join("\n") : "(ninguno cargado)",
+    ...(toolsEnabled
+      ? [
+          `${vocab.oppPlural} activas, las ${compactOppLines.length} más próximas (el detalle y el resto, con las herramientas):`,
+          compactOppLines.length ? compactOppLines.join("\n") : "(ninguna cargada)",
+        ]
+      : [
+          `${vocab.oppPlural} activas (${oppLines.length}):`,
+          oppLines.length ? oppLines.join("\n") : "(ninguna cargada)",
+          "",
+          `Contactos (${data.contactLines.length} más recientes):`,
+          data.contactLines.length ? data.contactLines.join("\n") : "(ninguno cargado)",
+        ]),
   ]
     .filter(Boolean)
     .join("\n");

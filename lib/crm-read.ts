@@ -36,7 +36,7 @@ export type ReadScope = {
 };
 
 export const MAX_LIMIT = 200;
-const DEFAULT_LIMIT = 50;
+const DEFAULT_LIMIT = 30;
 
 function limitOf(n: number | undefined) {
   return Math.min(Math.max(Math.trunc(n ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
@@ -59,6 +59,25 @@ function when(d: Date | null | undefined, tz: string) {
 
 function modeName(track: string) {
   return isTrack(track) ? getVocab(track).name : track;
+}
+
+/**
+ * Quita campos vacíos (null, undefined, "", [], false) de un resultado, en
+ * profundidad. Las respuestas viajan a la IA en cada paso del loop: con el
+ * plan gratis de Groq (8000 tokens/minuto) cada campo vacío cuenta.
+ */
+export function compact<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(compact) as T;
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined || v === "" || v === false) continue;
+      if (Array.isArray(v) && v.length === 0) continue;
+      out[k] = compact(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 /** Etapas por modo, cacheadas durante una consulta (pueden ser de varios modos). */
@@ -128,10 +147,9 @@ export async function searchCompanies(
     empresas: rows.map((c) => ({
       id: c.id,
       nombre: c.name,
-      modo: modeName(c.track),
+      modo: scope.track ? undefined : modeName(c.track),
       industria: c.industry,
       ubicacion: c.location,
-      web: c.website,
       oportunidades: c._count.opportunities,
       contactos: c._count.contacts,
     })),
@@ -244,7 +262,7 @@ export async function searchOpportunities(
           id: o.id,
           titulo: o.title,
           empresa: o.company ? { id: o.company.id, nombre: o.company.name } : null,
-          modo: modeName(o.track),
+          modo: scope.track ? undefined : modeName(o.track),
           etapa: st.etapa,
           estado: ESTADO_LABEL[st.estado],
           tipo: o.kind === "own" ? "propio" : "de cliente",
@@ -383,7 +401,7 @@ export async function searchContacts(
       rol: c.role,
       email: c.email,
       empresa: c.company ? { id: c.company.id, nombre: c.company.name } : null,
-      modo: modeName(c.track),
+      modo: scope.track ? undefined : modeName(c.track),
       vinculo: relationshipStrengthLabels[c.relationshipStrength],
       followUp: when(c.nextFollowUpAt, scope.timeZone),
     })),

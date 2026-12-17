@@ -1,4 +1,4 @@
-import { APICallError, generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
+import { APICallError, RetryError, generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
@@ -121,6 +121,9 @@ export function supportsTools(provider: string) {
   return provider !== "ollama";
 }
 
+/** Reintentos ante límites por minuto o errores transitorios del proveedor. */
+const MAX_RETRIES = 2;
+
 /** Tope de pasos (llamadas al modelo) por pedido cuando hay herramientas. */
 export const MAX_TOOL_STEPS = 8;
 
@@ -190,9 +193,12 @@ export async function generateAiChat({
             },
           }
         : {}),
-      // Hoy no reintentamos: cada llamada cuenta en la cuota diaria y un 4xx
-      // (key inválida, modelo dado de baja) no se arregla reintentando.
-      maxRetries: 0,
+      // El SDK solo reintenta 408/409/429/5xx (nunca una key inválida o un
+      // modelo dado de baja) y respeta el retry-after del proveedor (hasta
+      // 60 s). Clave con el plan gratis de Groq: 8000 tokens/minuto, que un
+      // loop con herramientas puede pasar; esperar unos segundos lo resuelve.
+      // Los reintentos no cuentan en la cuota diaria (es la misma llamada).
+      maxRetries: MAX_RETRIES,
       // Anthropic exige un tope explícito; mantenemos el de antes.
       ...(config.provider === "anthropic" ? { maxOutputTokens: 4096 } : {}),
     });
@@ -260,7 +266,9 @@ export function languageModelFor(
 /** Traduce un error del proveedor a un mensaje en español que diga qué hacer. */
 export function describeAiError(err: unknown, config: AiConfig): string {
   const name = providerLabel(config.provider);
-  const apiError = APICallError.isInstance(err) ? err : null;
+  // Agotados los reintentos, el SDK envuelve el último error.
+  const cause = RetryError.isInstance(err) ? err.lastError : err;
+  const apiError = APICallError.isInstance(cause) ? cause : null;
   const status = apiError?.statusCode;
   const body = apiError?.responseBody ?? "";
 
@@ -269,7 +277,7 @@ export function describeAiError(err: unknown, config: AiConfig): string {
       return `Ollama no encontró el modelo "${config.model}". Descargalo con \`ollama pull ${config.model}\` o cambiá el modelo en Configuración.`;
     }
     // Sin status = no hubo respuesta HTTP: Ollama no está corriendo.
-    if ((apiError && status == null) || err instanceof TypeError) {
+    if ((apiError && status == null) || cause instanceof TypeError) {
       return `No pude conectar con Ollama en ${config.baseUrl}. ¿Está corriendo? Abrí la app de Ollama o ejecutá \`ollama serve\` en una terminal.`;
     }
   }
@@ -283,11 +291,20 @@ export function describeAiError(err: unknown, config: AiConfig): string {
     );
   }
   // 2xx que no se pudo leer (formato inesperado del proveedor).
+  if (status === 429) {
+    return (
+      `${name} está al límite de uso por minuto de tu plan y no alcanzó con esperar. ` +
+      `Probá de nuevo en un minuto con una pregunta más concreta` +
+      (config.provider === "groq"
+        ? " (el plan gratis de Groq permite 8000 tokens por minuto; el plan Developer, por uso, lo sube mucho)."
+        : ".")
+    );
+  }
   if (status != null && status < 300) {
     return `${name} devolvió una respuesta inesperada. Probá de nuevo o cambiá el modelo en Configuración → IA.`;
   }
   if (status != null) return `${name} respondió ${status}: ${body}`;
-  const message = err instanceof Error ? err.message : String(err);
+  const message = cause instanceof Error ? cause.message : String(cause);
   return `Error al llamar a la IA: ${message}`;
 }
 

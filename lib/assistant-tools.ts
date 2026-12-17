@@ -12,6 +12,7 @@ import {
   searchCompanies,
   searchContacts,
   searchOpportunities,
+  compact,
   MAX_LIMIT,
   type ReadScope,
 } from "@/lib/crm-read";
@@ -28,7 +29,7 @@ const limit = z
   .min(1)
   .max(MAX_LIMIT)
   .optional()
-  .describe(`Máximo de resultados (por defecto 50, hasta ${MAX_LIMIT}).`);
+  .describe(`Máximo de resultados (por defecto 30, hasta ${MAX_LIMIT}).`);
 
 const id = z.string().min(1).max(64).describe("Id devuelto por una búsqueda.");
 
@@ -41,7 +42,7 @@ export function readTools(base: { userId: string; track: Track; timeZone: string
   });
   const detail: ReadScope = { ...base };
 
-  return {
+  return compactResults({
     buscar_empresas: tool({
       description:
         "Lista las empresas/cuentas del usuario con industria, ubicación y cuántas oportunidades y contactos tiene cada una. Sin filtros devuelve todas (hasta el límite); `total` dice cuántas hay en total.",
@@ -147,5 +148,17 @@ export function readTools(base: { userId: string; track: Track; timeZone: string
       }),
       execute: (a) => recentActivity(scopeFor(a.modo), { days: a.dias, limit: a.limite }),
     }),
-  };
+  });
+}
+
+/** Envuelve cada execute para quitar campos vacíos del resultado (ver compact). */
+function compactResults(tools: ToolSet): ToolSet {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, t]) => [
+      name,
+      t.execute
+        ? { ...t, execute: async (...args: Parameters<NonNullable<typeof t.execute>>) => compact(await t.execute!(...args)) }
+        : t,
+    ])
+  );
 }

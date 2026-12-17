@@ -249,3 +249,102 @@ describe("chat con herramientas", () => {
     expect(system).toContain("no ves la lista de empresas");
   });
 });
+
+// --- Presupuesto de tokens ---------------------------------------------------
+// El plan gratis de Groq deja 8000 tokens/minuto y con herramientas cada paso
+// reenvía todo el contexto. Medimos el pedido con un usuario "pesado".
+
+async function seedHeavyUser() {
+  const p = db();
+  const desc = "Buscamos perfil con experiencia en marketing digital, SEO, SEM, redes sociales y analítica. ".repeat(12);
+  for (let i = 0; i < 60; i++) {
+    const c = await p.company.create({
+      data: { userId: USER_A, name: `Empresa número ${i} SA`, industry: "Partner", location: "Playa del Carmen, QRoo" },
+    });
+    await p.contact.create({
+      data: { userId: USER_A, name: `Contacto ${i}`, role: "Reclutadora", companyId: c.id, email: `c${i}@x.com` },
+    });
+    await p.opportunity.create({
+      data: {
+        userId: USER_A,
+        title: `Marketing digital semi senior ${i}`,
+        companyId: c.id,
+        stage: "APPLIED",
+        jobDescription: desc,
+        nextFollowUpAt: new Date(Date.now() + i * 864e5),
+      },
+    });
+  }
+}
+
+/** Tokens aproximados (≈ 4 caracteres por token, conservador para español). */
+const approxTokens = (s: string) => Math.ceil(s.length / 3.5);
+
+describe("presupuesto de tokens", () => {
+  it("con herramientas, el pedido inicial y los resultados entran holgados en 8000/minuto", async () => {
+    await seedHeavyUser();
+    const calls = scriptedGroq([
+      completion(
+        {
+          content: null,
+          tool_calls: [
+            { id: "c1", type: "function", function: { name: "buscar_empresas", arguments: "{}" } },
+          ],
+        },
+        "tool_calls"
+      ),
+      completion({ content: "listo" }, "stop"),
+    ]);
+    await sendChatMessage([{ role: "user", content: "¿Qué empresas tengo?" }]);
+    const first = approxTokens(JSON.stringify(calls[0].body));
+    const toolResult = approxTokens(JSON.stringify(calls[1].body)) - first;
+    // Antes de compactar: ≈9000 el primero y ≈3200 la búsqueda de empresas.
+    expect(first).toBeLessThan(3800);
+    expect(toolResult).toBeLessThan(1800);
+    // El índice compacto no lleva descripciones de avisos ni lista de contactos.
+    const system = (calls[0].body.messages as { content: string }[])[0].content;
+    expect(system).not.toContain("Buscamos perfil");
+    expect(system).not.toContain("Contactos (");
+  });
+});
+
+describe("límite por minuto del proveedor (429)", () => {
+  const rateLimited = () =>
+    new Response(
+      JSON.stringify({
+        error: { message: "Rate limit reached for model", type: "tokens", code: "rate_limit_exceeded" },
+      }),
+      // retry-after 0: el test no espera de verdad.
+      { status: 429, headers: { "Content-Type": "application/json", "retry-after": "0" } }
+    );
+
+  it("espera lo que pide Groq y reintenta solo", async () => {
+    await setSettings([{ key: "aiApiKey", value: "gsk_propia" }]);
+    const calls = scriptedGroq([rateLimited(), completion({ content: "ok tras esperar" }, "stop")]);
+    const r = await sendChatMessage([{ role: "user", content: "hola" }]);
+    expect(r).toEqual({ ok: true, text: "ok tras esperar" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("si sigue limitado, explica qué pasa en vez del JSON", async () => {
+    await setSettings([{ key: "aiApiKey", value: "gsk_propia" }]);
+    const calls = scriptedGroq([rateLimited(), rateLimited(), rateLimited()]);
+    const r = await sendChatMessage([{ role: "user", content: "hola" }]);
+    expect(calls).toHaveLength(3); // 1 + 2 reintentos
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toMatch(/^Groq está al límite de uso por minuto/);
+      expect(r.error).not.toContain("rate_limit_exceeded");
+    }
+  });
+
+  it("no reintenta errores que no se arreglan esperando (401)", async () => {
+    await setSettings([{ key: "aiApiKey", value: "gsk_mala" }]);
+    const calls = scriptedGroq([
+      new Response(JSON.stringify({ error: { message: "Invalid API Key" } }), { status: 401 }),
+    ]);
+    const r = await sendChatMessage([{ role: "user", content: "hola" }]);
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+});
