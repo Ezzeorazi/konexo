@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { moveToTrash } from "@/lib/trash";
 import { currentUserId } from "@/lib/auth";
 import { track as trackEvent } from "@/lib/analytics";
 import { maybeTrackActivation } from "@/lib/activation";
@@ -317,18 +318,12 @@ export async function patchOpportunityField(
 
 export async function deleteOpportunity(id: string) {
   const userId = await currentUserId();
-  // La bitácora (Actividad interna IDEA/AVANCE) muere con la oportunidad: no hay
-  // contacto que la sostenga, así que la borramos explícitamente ANTES de que el
-  // SetNull de la FK de Touchpoint la deje huérfana. Las interacciones (ligadas
-  // a un contacto) sobreviven con opportunityId = null, como hasta ahora.
-  await prisma.$transaction([
-    prisma.touchpoint.deleteMany({
-      where: { userId, opportunityId: id, type: { in: INTERNAL_TOUCHPOINT_TYPES } },
-    }),
-    prisma.opportunity.deleteMany({ where: { id, userId } }),
-  ]);
+  // Va a la papelera con su bitácora interna, tareas y galletas (lib/trash.ts);
+  // las interacciones ligadas a un contacto sobreviven con opportunityId = null.
+  const res = await moveToTrash(userId, "opportunity", id);
   revalidatePath("/oportunidades");
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }
 
 /**

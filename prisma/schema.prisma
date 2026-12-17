@@ -272,6 +272,26 @@ model CookieVictory {
   @@index([userId, daily, dayKey])
 }
 
+// Papelera: lo que el usuario (o el asistente) borra se copia acá con todo lo
+// que dependía de eso (ej. un contacto con sus touchpoints) y recién después se
+// borra de su tabla. Así el resto de la app no filtra "borrados" en ninguna
+// query. Se restaura re-creando las filas con sus ids originales (lib/trash.ts).
+// Vence a los 30 días: la purga es perezosa (al borrar o abrir la papelera).
+model TrashItem {
+  id        String   @id @default(cuid())
+  userId    String
+  entity    String // company | opportunity | contact | touchpoint | projectTask | cvVersion
+  entityId  String
+  label     String // nombre/título para listarlo sin parsear el payload
+  track     String?
+  payload   String // JSON: la fila + sus dependientes (ver lib/trash.ts)
+  deletedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId, deletedAt])
+  @@index([expiresAt])
+}
+
 // Contador de uso de IA por usuario y día (auditoría / Tarea 3). Rate-limita el
 // proveedor DEFAULT (la key del dueño) para que un usuario no queme la cuota
 // compartida. Una fila por (userId, día UTC). Solo se cuenta cuando el usuario

@@ -15,6 +15,9 @@ async function seedFullTenant(userId: string) {
   await p.setting.create({ data: { userId, key: "aiProvider", value: "groq" } });
   await p.userProgress.create({ data: { userId, credits: 20 } });
   await p.aiUsage.create({ data: { userId, day: "2026-07-06", count: 3 } });
+  await p.trashItem.create({
+    data: { userId, entity: "company", entityId: "x", label: "Borrada", payload: "{}", expiresAt: new Date(Date.now() + 864e5) },
+  });
 }
 
 async function tenantRowCount(userId: string): Promise<number> {
@@ -30,6 +33,7 @@ async function tenantRowCount(userId: string): Promise<number> {
     p.setting.count({ where: { userId } }),
     p.userProgress.count({ where: { userId } }),
     p.aiUsage.count({ where: { userId } }),
+    p.trashItem.count({ where: { userId } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -65,6 +69,6 @@ describe("deleteAccount", () => {
     setUser(USER_A);
     await deleteAccount("ELIMINAR");
     expect(await tenantRowCount(USER_A)).toBe(0);
-    expect(await tenantRowCount(USER_B)).toBe(10); // una fila por tabla, intactas
+    expect(await tenantRowCount(USER_B)).toBe(11); // una fila por tabla, intactas
   });
 });

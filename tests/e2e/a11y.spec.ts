@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { resetDb, seedCompany, seedOpportunity, seedContact } from "./db";
+import { query, resetDb, seedCompany, seedOpportunity, seedContact } from "./db";
 
 // Contrato de accesibilidad. Corremos axe (WCAG 2.0 A/AA) sobre cada página del
 // área privada + la landing, con datos sembrados para que rendericen de verdad.
@@ -25,6 +25,7 @@ const PAGES = [
   "/empresas",
   "/calendario",
   "/configuracion",
+  "/papelera",
 ];
 
 test.beforeAll(async () => {
@@ -36,6 +37,11 @@ test.beforeAll(async () => {
     nextFollowUpAt: new Date(),
   });
   await seedContact("ct1", "Ana Pérez", { companyId: "co1", nextFollowUpAt: new Date() });
+  // Un ítem en la papelera, para que axe revise la lista y sus botones.
+  await query(
+    `INSERT INTO "TrashItem" (id, "userId", entity, "entityId", label, track, payload, "expiresAt")
+     VALUES ('tr1', 'dev-user', 'company', 'co9', 'Empresa borrada', 'jobs', '{}', now() + interval '30 days')`
+  );
 });
 
 for (const path of PAGES) {

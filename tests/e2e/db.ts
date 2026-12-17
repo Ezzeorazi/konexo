@@ -35,6 +35,7 @@ const TABLES = [
   "AiUsage",
   "PipelineStage",
   "CookieVictory",
+  "TrashItem",
 ];
 
 /** Deja la base vacía (entre tests). */

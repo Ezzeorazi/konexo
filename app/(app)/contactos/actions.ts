@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { moveToTrash } from "@/lib/trash";
 import { currentUserId } from "@/lib/auth";
 import { track as trackEvent } from "@/lib/analytics";
 import { maybeTrackActivation } from "@/lib/activation";
@@ -164,9 +165,10 @@ export async function patchContactField(
 
 export async function deleteContact(id: string) {
   const userId = await currentUserId();
-  await prisma.contact.deleteMany({ where: { id, userId } });
+  const res = await moveToTrash(userId, "contact", id);
   revalidatePath("/contactos");
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }
 
 export type TouchpointInput = {
@@ -273,7 +275,8 @@ export async function deleteTouchpoint(id: string) {
     select: { contactId: true, opportunityId: true },
   });
   if (!tp) return { ok: false as const, error: "No encontré el touchpoint." };
-  await prisma.touchpoint.deleteMany({ where: { id, userId } });
+  const res = await moveToTrash(userId, "touchpoint", id);
   await revalidateTouchpointPaths(tp);
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }

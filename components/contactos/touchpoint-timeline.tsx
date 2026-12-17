@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
+import { restoreTrashItem } from "@/app/(app)/papelera/actions";
 import { Trash2 } from "lucide-react";
 import { TouchpointTypeBadge } from "@/components/badges";
 import { EditableText } from "@/components/editable/editable-text";
@@ -48,8 +49,22 @@ function TouchpointRow({ tp }: { tp: TimelineTouchpoint }) {
     if (!confirm("¿Eliminar este touchpoint?")) return;
     startTransition(async () => {
       const res = await deleteTouchpoint(tp.id);
-      if (res.ok) router.refresh();
-      else toast.error(res.error);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      router.refresh();
+      const { trashId } = res;
+      toast.success("Touchpoint movido a la papelera.", {
+        action: {
+          label: "Deshacer",
+          onClick: async () => {
+            const undo = await restoreTrashItem(trashId);
+            if (undo.ok) router.refresh();
+            else toast.error(undo.error);
+          },
+        },
+      });
     });
   }
 

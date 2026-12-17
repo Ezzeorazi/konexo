@@ -11,6 +11,7 @@ import {
   Users,
   CalendarClock,
   Settings,
+  Trash2,
   Home,
   Bot,
   Coffee,
@@ -50,6 +51,7 @@ export function Sidebar({
     { href: "/calendario", label: "Calendario", icon: CalendarClock },
     { href: "/asistente", label: "Asistente IA", icon: Bot },
     { href: "/configuracion", label: "Configuración", icon: Settings },
+    { href: "/papelera", label: "Papelera", icon: Trash2 },
   ];
 
   function switchTrack(track: Track) {

@@ -126,7 +126,7 @@ export default async function ContactoDetailPage({
             <ConfirmDeleteButton
               action={deleteContact.bind(null, contact.id)}
               title="¿Eliminar este contacto?"
-              description="Se borran también sus touchpoints. Esta acción no se puede deshacer."
+              description="Va a la papelera junto con sus touchpoints. Lo podés restaurar durante 30 días."
               successMessage="Contacto eliminado."
               redirectTo="/contactos"
             />

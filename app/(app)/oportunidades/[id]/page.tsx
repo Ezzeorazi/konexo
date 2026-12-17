@@ -246,7 +246,7 @@ export default async function OportunidadDetailPage({
             <ConfirmDeleteButton
               action={deleteOpportunity.bind(null, opportunity.id)}
               title="¿Eliminar esta oportunidad?"
-              description="Se pierde el historial de etapas y notas de esta búsqueda."
+              description="Va a la papelera con su bitácora y sus tareas. La podés restaurar durante 30 días."
               successMessage="Oportunidad eliminada."
               redirectTo="/oportunidades"
             />

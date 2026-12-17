@@ -96,7 +96,7 @@ export default async function EmpresaDetailPage({
             <ConfirmDeleteButton
               action={deleteCompany.bind(null, company.id)}
               title="¿Eliminar esta empresa?"
-              description="Las oportunidades y contactos vinculados no se borran, pero quedan sin empresa."
+              description="Va a la papelera (30 días). Las oportunidades y contactos vinculados no se borran: quedan sin empresa hasta que la restaures."
               successMessage="Empresa eliminada."
               redirectTo="/empresas"
             />

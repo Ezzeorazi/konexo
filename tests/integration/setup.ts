@@ -52,6 +52,7 @@ const TABLES = [
   '"AiUsage"',
   '"PipelineStage"',
   '"CookieVictory"',
+  '"TrashItem"',
 ];
 
 let pg: PGlite;

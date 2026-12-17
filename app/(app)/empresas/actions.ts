@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { moveToTrash } from "@/lib/trash";
 import { currentUserId } from "@/lib/auth";
 import { normalizeUrl } from "@/lib/utils";
 import { isTrack, DEFAULT_TRACK } from "@/lib/tracks";
@@ -125,7 +126,8 @@ export async function patchCompanyField(
 
 export async function deleteCompany(id: string) {
   const userId = await currentUserId();
-  await prisma.company.deleteMany({ where: { id, userId } });
+  const res = await moveToTrash(userId, "company", id);
   revalidatePath("/empresas");
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }

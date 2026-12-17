@@ -284,7 +284,7 @@ export default async function ConfiguracionPage() {
                       <ConfirmDeleteButton
                         action={deleteCVVersion.bind(null, cv.id)}
                         title="¿Eliminar esta versión de CV?"
-                        description="Las oportunidades que la usaban quedan sin versión asignada."
+                        description="Va a la papelera (30 días). Las oportunidades que la usaban quedan sin versión asignada hasta que la restaures."
                         successMessage="Versión de CV eliminada."
                       />
                     </div>

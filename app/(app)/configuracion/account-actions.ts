@@ -40,6 +40,8 @@ export async function deleteAccount(
     prisma.setting.deleteMany({ where: { userId } }),
     prisma.userProgress.deleteMany({ where: { userId } }),
     prisma.aiUsage.deleteMany({ where: { userId } }),
+    // La papelera guarda copias de datos borrados: también se va.
+    prisma.trashItem.deleteMany({ where: { userId } }),
   ]);
 
   // Elimina el usuario en Clerk. Solo si Clerk está activo (en dev local no hay

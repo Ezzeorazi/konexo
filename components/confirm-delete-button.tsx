@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { restoreTrashItem } from "@/app/(app)/papelera/actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,7 +26,8 @@ export function ConfirmDeleteButton({
   redirectTo,
   label = "Eliminar",
 }: {
-  action: () => Promise<{ ok: boolean }>;
+  /** Si devuelve `trashId` (fue a la papelera), el toast ofrece "Deshacer". */
+  action: () => Promise<{ ok: boolean; trashId?: string; error?: string }>;
   title: string;
   description: string;
   successMessage: string;
@@ -37,8 +39,29 @@ export function ConfirmDeleteButton({
 
   function handleConfirm() {
     startTransition(async () => {
-      await action();
-      toast.success(successMessage);
+      const res = await action();
+      if (!res.ok) {
+        toast.error(res.error ?? "No se pudo eliminar.");
+        return;
+      }
+      const trashId = res.trashId;
+      toast.success(successMessage, {
+        description: trashId ? "Podés recuperarlo desde la Papelera durante 30 días." : undefined,
+        action: trashId
+          ? {
+              label: "Deshacer",
+              onClick: async () => {
+                const undo = await restoreTrashItem(trashId);
+                if (undo.ok) {
+                  toast.success("Restaurado.");
+                  router.refresh();
+                } else {
+                  toast.error(undo.error);
+                }
+              },
+            }
+          : undefined,
+      });
       if (redirectTo) {
         router.push(redirectTo);
       } else {

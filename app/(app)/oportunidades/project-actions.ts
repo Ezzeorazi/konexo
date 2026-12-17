@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { moveToTrash } from "@/lib/trash";
 import { currentUserId } from "@/lib/auth";
 import {
   ProjectTaskSchema,
@@ -91,9 +92,10 @@ export async function toggleProjectTask(
 
 export async function deleteProjectTask(id: string, opportunityId: string) {
   const userId = await currentUserId();
-  await prisma.projectTask.deleteMany({ where: { id, userId } });
+  const res = await moveToTrash(userId, "projectTask", id);
   revalidatePath(`/oportunidades/${opportunityId}`);
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }
 
 /** Reasigna `order` según el nuevo orden de ids (drag & drop). Solo toca las

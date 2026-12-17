@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { moveToTrash } from "@/lib/trash";
 import { currentUserId } from "@/lib/auth";
 import { setSettings } from "@/lib/settings";
 import { isValidTimeZone } from "@/lib/dates";
@@ -70,9 +71,10 @@ export async function updateCVVersion(id: string, input: CVVersionInput) {
 
 export async function deleteCVVersion(id: string) {
   const userId = await currentUserId();
-  await prisma.cVVersion.deleteMany({ where: { id, userId } });
+  const res = await moveToTrash(userId, "cvVersion", id);
   revalidatePath("/configuracion");
-  return { ok: true as const };
+  revalidatePath("/papelera");
+  return res;
 }
 
 export async function testAiConnection() {
