@@ -12,6 +12,7 @@ import {
   Paperclip,
   Download,
   Mic,
+  SquarePen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -304,6 +305,13 @@ export function ChatWidget() {
     });
   }
 
+  // Empieza de cero: la charla vieja deja de viajar en cada pedido (con Groq
+  // gratis, una conversación larga termina pasando el tope de tokens).
+  function newConversation() {
+    saveMessages([]);
+    setInput("");
+  }
+
   // ===== Tarjetas de borrado propuestas por la IA =====
   function updateProposal(msgIndex: number, pIndex: number, patch: Partial<ProposalState>) {
     const next = messagesRef.current.map((m, i) =>
@@ -396,10 +404,24 @@ export function ChatWidget() {
             <p className="text-sm font-medium">Asistente</p>
           </div>
         )}
-        <Button variant="ghost" size="icon-sm" onClick={() => changeOpen(false)}>
-          <X className="size-4" />
-          <span className="sr-only">Cerrar</span>
-        </Button>
+        <div className="flex items-center gap-1">
+          {!mock && messages.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={newConversation}
+              disabled={pending}
+              title="Nueva conversación"
+            >
+              <SquarePen className="size-4" />
+              <span className="sr-only">Nueva conversación</span>
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="icon-sm" onClick={() => changeOpen(false)}>
+            <X className="size-4" />
+            <span className="sr-only">Cerrar</span>
+          </Button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">

@@ -403,7 +403,7 @@ describe("presupuesto por pedido (413 de Groq)", () => {
     expect(r).toEqual({
       ok: false,
       error:
-        "La consulta quedó demasiado grande para el límite de Groq. Probá con una pregunta más concreta o empezá una conversación nueva.",
+        "La consulta quedó demasiado grande para el límite de Groq. Probá con una pregunta más concreta o empezá una conversación nueva (botón ✎ arriba del chat).",
     });
   });
 });

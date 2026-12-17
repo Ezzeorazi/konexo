@@ -330,6 +330,23 @@ export function writeTools(base: Base): ToolSet {
           noEncontrados: a.ids.length - items.length || undefined,
         };
       },
+      // La lista completa va a la tarjeta del chat (toolOutputs); al modelo le
+      // basta saber cuántos quedaron propuestos. Repetirle ids y nombres solo
+      // gasta tokens (Groq gratis: 8000/minuto).
+      toModelOutput: ({ output }) => {
+        const o = output as { propuesta?: DeletionProposal; pendiente?: string; noEncontrados?: number };
+        return {
+          type: "json",
+          value: o.propuesta
+            ? {
+                ok: true,
+                propuestos: o.propuesta.items.length,
+                pendiente: o.pendiente ?? null,
+                noEncontrados: o.noEncontrados ?? 0,
+              }
+            : (output as never),
+        };
+      },
     }),
   };
 

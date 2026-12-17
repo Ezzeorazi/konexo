@@ -62,4 +62,13 @@ test("cancelar la tarjeta no borra nada", async ({ page }) => {
   await expect(card).toContainText("Cancelado: no se borró nada");
   await expect(card.getByRole("button", { name: "Confirmar" })).toBeHidden();
   expect(await companies()).toEqual(["BUNKER Coworking"]);
+
+  // "Nueva conversación" limpia la charla (y sobrevive a recargar).
+  await page.getByRole("button", { name: "Nueva conversación" }).click();
+  await expect(card).toBeHidden();
+  await expect(page.getByText("Borrá BUNKER")).toBeHidden();
+  await page.reload();
+  // El chat recuerda que estaba abierto: vuelve abierto y vacío.
+  await expect(page.getByPlaceholder("Escribí tu consulta...")).toBeVisible();
+  await expect(page.getByText("Borrá BUNKER")).toBeHidden();
 });

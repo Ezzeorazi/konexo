@@ -37,14 +37,26 @@ http
       const body = JSON.parse(raw || "{}");
       const messages = body.messages ?? [];
       const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
-      const tools = messages.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
+      // Los resultados de pasos anteriores llegan resumidos como texto (no JSON).
+      const tools = messages
+        .filter((m) => m.role === "tool")
+        .map((m) => {
+          try {
+            return JSON.parse(m.content);
+          } catch {
+            return {};
+          }
+        });
       const search = tools.find((t) => t.empresas);
-      const proposal = tools.find((t) => t.propuesta);
+      // La propuesta le llega al modelo resumida (toModelOutput): { ok, propuestos }.
+      const proposal = tools.find((t) => t.propuestos != null);
 
       const target = lastUser.match(/borr[aá]\s+(.+)$/i)?.[1]?.trim();
       if (!target) return reply(res, { content: "Hola, soy el asistente de prueba." }, "stop");
-      if (!search) return reply(res, toolCall("buscar_empresas", { texto: target }), "tool_calls");
-      if (!proposal) {
+      if (proposal) {
+        return reply(res, { content: "Revisá la tarjeta y confirmá si querés borrarla." }, "stop");
+      }
+      if (search) {
         return reply(
           res,
           toolCall("proponer_eliminacion", {
@@ -54,7 +66,7 @@ http
           "tool_calls"
         );
       }
-      return reply(res, { content: "Revisá la tarjeta y confirmá si querés borrarla." }, "stop");
+      return reply(res, toolCall("buscar_empresas", { texto: target }), "tool_calls");
     });
   })
   .listen(PORT, "127.0.0.1", () => console.log(`ai-mock en ${PORT}`));

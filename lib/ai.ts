@@ -166,9 +166,35 @@ const TOOL_RESULTS_RESERVE_TOKENS = 1800;
 /** Un mensaje viejo largo (ej. una lista enorme) se recorta a esto. */
 const MAX_OLD_MESSAGE_CHARS = 1500;
 
-/** Estimación conservadora (≈3.5 caracteres por token en español/JSON). */
-export function approxTokens(text: string) {
-  return Math.ceil(text.length / 3.5);
+/**
+ * Estimación conservadora de tokens: ≈3.5 caracteres por token en texto en
+ * español; el JSON con ids (cuid) tokeniza peor, ≈3.
+ */
+export function approxTokens(text: string, kind: "text" | "json" = "text") {
+  return Math.ceil(text.length / (kind === "json" ? 3 : 3.5));
+}
+
+const USED_RESULT = "[resultado de un paso anterior, ya usado]";
+
+/**
+ * Dentro del loop, solo el ÚLTIMO resultado de herramienta va completo: los de
+ * pasos anteriores ya se usaron (ej. la búsqueda cuyos ids ya se propusieron
+ * borrar) y reenviarlos en cada paso es lo que hacía pasar el tope de Groq.
+ */
+export function compactOldToolResults(messages: ModelMessage[]): ModelMessage[] {
+  const lastTool = messages.findLastIndex((m) => m.role === "tool");
+  let changed = false;
+  const out = messages.map((m, i) => {
+    if (m.role !== "tool" || i === lastTool) return m;
+    const content = m.content.map((part) => {
+      if (part.type !== "tool-result" || (part.output.type === "text" && part.output.value === USED_RESULT))
+        return part;
+      changed = true;
+      return { ...part, output: { type: "text" as const, value: USED_RESULT } };
+    });
+    return { ...m, content };
+  });
+  return changed ? out : messages;
 }
 
 /**
@@ -205,7 +231,7 @@ function dropOldHistory(
   budgetTokens: number
 ): ModelMessage[] {
   let start = 0;
-  const size = (from: number) => approxTokens(JSON.stringify(messages.slice(from)));
+  const size = (from: number) => approxTokens(JSON.stringify(messages.slice(from)), "json");
   while (start < droppable && size(start) > budgetTokens) start++;
   return start === 0 ? messages : messages.slice(start);
 }
@@ -308,8 +334,9 @@ export async function generateAiChat({
               // presupuesto, soltamos la charla más vieja (nunca los pares
               // llamada/resultado del loop, que el proveedor exige completos).
               if (budget && stepNumber > 0) {
+                const compacted = compactOldToolResults(stepMessages);
                 const trimmed = dropOldHistory(
-                  stepMessages,
+                  compacted,
                   initialMessages.length - 1,
                   budget - fixedTokens
                 );
@@ -428,13 +455,13 @@ export function describeAiError(err: unknown, config: AiConfig): string {
       (suggestion && suggestion !== config.model ? ` (recomendado: ${suggestion}).` : ".")
     );
   }
-  // 2xx que no se pudo leer (formato inesperado del proveedor).
   if (status === 413) {
     return (
       `La consulta quedó demasiado grande para el límite de ${name}. ` +
-      `Probá con una pregunta más concreta o empezá una conversación nueva.`
+      `Probá con una pregunta más concreta o empezá una conversación nueva (botón ✎ arriba del chat).`
     );
   }
+  // 2xx que no se pudo leer (formato inesperado del proveedor).
   if (status === 429) {
     return (
       `${name} está al límite de uso por minuto de tu plan y no alcanzó con esperar. ` +

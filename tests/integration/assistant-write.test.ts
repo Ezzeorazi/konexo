@@ -284,3 +284,47 @@ describe("borrar: solo con la tarjeta confirmada", () => {
     expect(await confirmAssistantDeletion({ entidad: "empresa", ids: [] })).toMatchObject({ ok: false });
   });
 });
+
+describe("presupuesto en un borrado masivo (413 de Groq)", () => {
+  it('"Borralas" tras una lista larga: cada pedido entra en el tope y la propuesta no se repite al modelo', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const c = await db().company.create({
+        data: { userId: USER_A, name: `Empresa sin oportunidad número ${i}`, industry: "Partner", location: "Playa del Carmen" },
+      });
+      ids.push(c.id);
+    }
+    const previousAnswer = Array.from({ length: 40 }, (_, i) => `• Empresa sin oportunidad número ${i} (1 contacto, 0 oportunidades)`).join("\n");
+
+    const replies = [
+      completion(
+        { content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "buscar_empresas", arguments: '{"sinOportunidades":true,"limite":40}' } }] },
+        "tool_calls"
+      ),
+      completion(
+        { content: null, tool_calls: [{ id: "c2", type: "function", function: { name: "proponer_eliminacion", arguments: JSON.stringify({ entidad: "empresa", ids }) } }] },
+        "tool_calls"
+      ),
+      completion({ content: "Confirmá la tarjeta." }, "stop"),
+    ];
+    const calls = scriptedGroq(replies);
+    const r = await sendChatMessage([
+      { role: "user", content: "¿Qué empresas no tienen oportunidades?" },
+      { role: "assistant", content: previousAnswer },
+      { role: "user", content: "Borralas" },
+    ]);
+
+    expect(r.ok && r.proposals?.[0].items).toHaveLength(40);
+    expect(await db().company.count()).toBe(40); // nada borrado sin confirmar
+    expect(calls).toHaveLength(3);
+    // Estimación conservadora para JSON con ids (≈3 caracteres por token).
+    for (const c of calls) expect(Math.ceil(JSON.stringify(c.body).length / 3)).toBeLessThan(8000);
+
+    const last = calls[2].body.messages as { role: string; content: string }[];
+    const tools = last.filter((m) => m.role === "tool").map((m) => m.content);
+    // La búsqueda ya usada se resume; la propuesta llega al modelo solo como conteo.
+    expect(tools[0]).toContain("resultado de un paso anterior");
+    expect(JSON.parse(tools[1])).toMatchObject({ ok: true, propuestos: 40 });
+    expect(tools[1]).not.toContain("Empresa sin oportunidad");
+  });
+});
